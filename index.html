@@ -25,7 +25,7 @@
       margin: 0;
       padding: 16px;
     }
-    .wrap { max-width: 740px; margin: 0 auto; display: grid; gap: 14px; }
+    .wrap { max-width: 760px; margin: 0 auto; display: grid; gap: 14px; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -111,7 +111,7 @@
         </div>
       </div>
       <div class="note">
-        Settings persist in <code>localStorage</code>. Client count tracks unique active clients observed on <code>status</code> (plus this browser when connected).
+        Settings &amp; FormSubmit quota guards persist in <code>localStorage</code>.
       </div>
     </div>
 
@@ -200,7 +200,7 @@
     </div>
 
     <div class="card">
-      <h2>Auto-Forward to FormSubmit</h2>
+      <h2>Rate-Safe FormSubmit Alerts</h2>
       <div class="row">
         <div>
           <label for="fsEmail">Recipient Email</label>
@@ -210,18 +210,29 @@
           </div>
         </div>
         <div>
-          <label for="fsCooldown">Cooldown (seconds)</label>
-          <input id="fsCooldown" type="number" value="30" min="5" />
+          <label for="fsCooldown">Cooldown (seconds, min 60)</label>
+          <input id="fsCooldown" type="number" value="900" min="60" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="fsMaxDay">Max Sends / Day (client guard)</label>
+          <input id="fsMaxDay" type="number" value="1" min="0" max="50" />
+        </div>
+        <div>
+          <label for="fsMaxMonth">Max Sends / Month (client guard)</label>
+          <input id="fsMaxMonth" type="number" value="12" min="0" max="500" />
         </div>
       </div>
       <label class="check-row note">
         <input id="fsEnabled" type="checkbox" />
-        Auto-send incoming ESP8266 status/forwarded text via FormSubmit AJAX
+        Auto-email ONLY critical alerts (<code>online:false</code> or <code>status:rebooting</code>)
       </label>
       <div class="btn-row">
+        <button id="fsFlushBtn" type="button" class="secondary">Send Digest Now</button>
         <button id="fsTestBtn" type="button" class="secondary">Send Test Report</button>
       </div>
-      <div class="note" id="fsStatus">Idle</div>
+      <div class="note" id="fsStatus">Idle | Queued: 0 | Used: 0/day, 0/month</div>
     </div>
 
     <div class="card">
@@ -234,15 +245,64 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v4";
+    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v5";
+    const FS_STATE_KEY = "esp8266_fs_quota_v1";
     const STALE_CLIENT_MS = 30000;
+    const MAX_QUEUE = 20;
+
     let client = null;
-    let lastFormSubmitAt = 0;
     let browserConnected = false;
-    const seenClients = new Map(); // clientId -> lastSeenMs
+    const seenClients = new Map();
+    const pendingDigest = [];
 
     const el = (id) => document.getElementById(id);
-    const textFields = ["host", "port", "path", "clientId", "user", "pass", "topicFwd", "topicStatus", "fsEmail", "fsCooldown"];
+    const textFields = [
+      "host", "port", "path", "clientId", "user", "pass",
+      "topicFwd", "topicStatus", "fsEmail", "fsCooldown", "fsMaxDay", "fsMaxMonth"
+    ];
+
+    function dayKey(d = new Date()) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function monthKey(d = new Date()) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    function loadFsState() {
+      const today = dayKey();
+      const month = monthKey();
+      try {
+        const s = JSON.parse(localStorage.getItem(FS_STATE_KEY) || "{}");
+        return {
+          lastSentAt: Number(s.lastSentAt) || 0,
+          backoffUntil: Number(s.backoffUntil) || 0,
+          dayKey: s.dayKey === today ? today : today,
+          dayCount: s.dayKey === today ? (Number(s.dayCount) || 0) : 0,
+          monthKey: s.monthKey === month ? month : month,
+          monthCount: s.monthKey === month ? (Number(s.monthCount) || 0) : 0
+        };
+      } catch (_) {
+        return { lastSentAt: 0, backoffUntil: 0, dayKey: today, dayCount: 0, monthKey: month, monthCount: 0 };
+      }
+    }
+
+    function saveFsState(state) {
+      localStorage.setItem(FS_STATE_KEY, JSON.stringify(state));
+    }
+
+    function updateFsStatus(prefix = "") {
+      const s = loadFsState();
+      const maxDay = Math.max(0, Number(el("fsMaxDay").value) || 0);
+      const maxMonth = Math.max(0, Number(el("fsMaxMonth").value) || 0);
+      const now = Date.now();
+      const backoffNote = now < s.backoffUntil
+        ? ` | Backoff: ${Math.ceil((s.backoffUntil - now) / 60000)}m`
+        : "";
+      const head = prefix ? `${prefix} | ` : "";
+      el("fsStatus").textContent =
+        `${head}Queued: ${pendingDigest.length}/${MAX_QUEUE} | Used: ${s.dayCount}/${maxDay} day, ${s.monthCount}/${maxMonth} mo${backoffNote}`;
+    }
 
     function logLine(text) {
       const ts = new Date().toLocaleTimeString();
@@ -260,15 +320,10 @@
     function renderClientCount() {
       const now = Date.now();
       for (const [id, lastSeen] of seenClients.entries()) {
-        if (now - lastSeen > STALE_CLIENT_MS) {
-          seenClients.delete(id);
-        }
+        if (now - lastSeen > STALE_CLIENT_MS) seenClients.delete(id);
       }
       const total = seenClients.size + (browserConnected ? 1 : 0);
       el("clientCount").textContent = String(total);
-      el("clientCount").title = seenClients.size
-        ? `Remote clients: ${Array.from(seenClients.keys()).join(", ")}`
-        : "No remote clients seen yet";
     }
 
     function updateSignalUI(d) {
@@ -296,15 +351,14 @@
         textFields.forEach((k) => {
           if (saved[k] !== undefined && saved[k] !== "") el(k).value = saved[k];
         });
-        if (typeof saved.fsEnabled === "boolean") {
-          el("fsEnabled").checked = saved.fsEnabled;
-        }
+        if (typeof saved.fsEnabled === "boolean") el("fsEnabled").checked = saved.fsEnabled;
       } catch (_) {}
 
       if (!el("clientId").value.trim()) {
         el("clientId").value = "gh-web-" + Math.random().toString(16).slice(2, 8);
       }
       renderClientCount();
+      updateFsStatus("Idle");
     }
 
     function saveConfig() {
@@ -314,51 +368,88 @@
       return cfg;
     }
 
-    async function sendToFormSubmit(topic, payloadText, reason = "mqtt") {
+    function isCriticalAlert(text) {
+      return text.includes('"status":"rebooting"') || text.includes('"online":false');
+    }
+
+    async function flushFormSubmit(reason = "alert", forceManual = false) {
       const email = el("fsEmail").value.trim();
       if (!email) {
         logLine("[FS WARN] Set a FormSubmit recipient email first");
         return;
       }
 
-      const cooldownMs = Math.max(5, Number(el("fsCooldown").value) || 30) * 1000;
+      const state = loadFsState();
       const now = Date.now();
-      if (reason !== "test" && now - lastFormSubmitAt < cooldownMs) {
-        const left = Math.ceil((cooldownMs - (now - lastFormSubmitAt)) / 1000);
-        logLine(`[FS SKIP] Cooldown active (${left}s left)`);
+      const cooldownSec = Math.max(60, Number(el("fsCooldown").value) || 900);
+      const maxDay = Math.max(0, Number(el("fsMaxDay").value) || 0);
+      const maxMonth = Math.max(0, Number(el("fsMaxMonth").value) || 0);
+
+      if (!forceManual && now < state.backoffUntil) {
+        updateFsStatus("Rate-limited");
         return;
       }
-      lastFormSubmitAt = now;
+      if (!forceManual && now - state.lastSentAt < cooldownSec * 1000) {
+        const left = Math.ceil((cooldownSec * 1000 - (now - state.lastSentAt)) / 1000);
+        updateFsStatus(`Cooldown ${left}s`);
+        return;
+      }
+      if (!forceManual && (state.dayCount >= maxDay || state.monthCount >= maxMonth)) {
+        updateFsStatus("Quota guard reached");
+        logLine("[FS SKIP] Daily or monthly client guard reached");
+        return;
+      }
+
+      const items = reason === "test"
+        ? [`[${new Date().toISOString()}] Manual test report from GitHub Pages`]
+        : pendingDigest.splice(0, pendingDigest.length);
+
+      if (!items.length) {
+        updateFsStatus("Nothing queued");
+        return;
+      }
 
       const endpoint = `https://formsubmit.co/ajax/${encodeURIComponent(email)}`;
       const body = {
-        _subject: `ESP8266 MQTT Report (${reason})`,
+        _subject: `ESP8266 Alert (${reason}, ${items.length} events)`,
         _template: "table",
         device_client_id: el("clientId").value.trim(),
         broker_host: el("host").value.trim(),
-        topic,
-        payload: payloadText,
+        events: items.join("\n"),
         sent_at: new Date().toISOString()
       };
 
-      el("fsStatus").textContent = "Sending...";
+      updateFsStatus("Sending...");
       try {
         const res = await fetch(endpoint, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Accept": "application/json"
-          },
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
           body: JSON.stringify(body)
         });
         const data = await res.json().catch(() => ({}));
+
+        if (res.status === 429 || /rate limit/i.test(String(data.message || ""))) {
+          state.backoffUntil = Date.now() + 20 * 60 * 1000;
+          saveFsState(state);
+          if (reason !== "test") pendingDigest.unshift(...items.slice(0, MAX_QUEUE));
+          updateFsStatus("429 backoff");
+          logLine("[FS ERR] Rate limit hit; backed off 20m");
+          return;
+        }
         if (!res.ok || data.success === "false") {
           throw new Error(data.message || `HTTP ${res.status}`);
         }
-        el("fsStatus").textContent = `Sent at ${new Date().toLocaleTimeString()}`;
-        logLine(`[FS OK] Sent ${reason} report to ${email}`);
+
+        state.lastSentAt = Date.now();
+        state.dayCount += 1;
+        state.monthCount += 1;
+        saveFsState(state);
+
+        updateFsStatus(`Sent ${new Date().toLocaleTimeString()}`);
+        logLine(`[FS OK] Sent ${items.length} event(s) to ${email}`);
       } catch (err) {
-        el("fsStatus").textContent = `Error: ${err.message}`;
+        if (reason !== "test") pendingDigest.unshift(...items.slice(0, MAX_QUEUE));
+        updateFsStatus(`Error: ${err.message}`);
         logLine(`[FS ERR] ${err.message}`);
       }
     }
@@ -417,8 +508,7 @@
         if (text.startsWith("PONG:")) {
           const sent = Number(text.slice(5));
           if (!Number.isNaN(sent) && sent > 0) {
-            const rtt = Math.max(0, Date.now() - sent);
-            el("speedVal").textContent = `${rtt} ms`;
+            el("speedVal").textContent = `${Math.max(0, Date.now() - sent)} ms`;
           }
           return;
         }
@@ -430,9 +520,10 @@
         }
 
         const statusTopic = el("topicStatus").value.trim() || "iot/esp8266/status";
-        if (el("fsEnabled").checked && topic === statusTopic) {
-          const reason = text.includes('"status":"rebooting"') ? "reboot" : "status";
-          sendToFormSubmit(topic, text, reason);
+        if (el("fsEnabled").checked && topic === statusTopic && isCriticalAlert(text)) {
+          pendingDigest.push(`[${new Date().toISOString()}] ${text}`);
+          if (pendingDigest.length > MAX_QUEUE) pendingDigest.shift();
+          flushFormSubmit(text.includes('"status":"rebooting"') ? "reboot" : "offline", false);
         }
       });
 
@@ -486,20 +577,31 @@
     el("fsDeleteEmailBtn").addEventListener("click", () => {
       el("fsEmail").value = "";
       saveConfig();
-      el("fsStatus").textContent = "Saved email deleted";
+      updateFsStatus("Saved email deleted");
       logLine("[FS] Deleted FormSubmit recipient email");
+    });
+
+    el("fsFlushBtn").addEventListener("click", () => {
+      saveConfig();
+      flushFormSubmit("digest", true);
     });
 
     el("fsTestBtn").addEventListener("click", () => {
       saveConfig();
-      const topic = el("topicStatus").value.trim() || "iot/esp8266/status";
-      sendToFormSubmit(topic, "Manual test payload from GitHub Pages", "test");
+      flushFormSubmit("test", true);
     });
 
-    el("fsEnabled").addEventListener("change", saveConfig);
+    ["fsEnabled", "fsCooldown", "fsMaxDay", "fsMaxMonth"].forEach((id) => {
+      el(id).addEventListener("change", () => {
+        saveConfig();
+        updateFsStatus("Saved");
+      });
+    });
+
     el("clearBtn").addEventListener("click", () => { el("log").textContent = ""; });
 
     setInterval(renderClientCount, 5000);
+    setInterval(() => updateFsStatus(), 15000);
     loadConfig();
   </script>
 </body>
