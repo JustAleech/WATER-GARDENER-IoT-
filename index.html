@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ESP8266 GitHub MQTT Controller</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     :root {
@@ -34,8 +36,7 @@
     }
     h1, h2 { margin: 0 0 10px; font-size: 1.15rem; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-    @media (max-width: 640px) { .row, .row-3 { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
     label { display: block; font-size: 12px; color: var(--muted); margin-top: 8px; }
     input, textarea, button {
       width: 100%;
@@ -80,12 +81,50 @@
     .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.3s, background 0.3s; }
     .email-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
     .email-row input { margin-top: 0; flex: 1; }
+    .meter-feed {
+      display: grid;
+      gap: 8px;
+      max-height: 300px;
+      overflow: auto;
+      margin-top: 10px;
+    }
+    .meter-item {
+      display: grid;
+      grid-template-columns: 36px 1fr 96px;
+      gap: 10px;
+      align-items: center;
+      background: var(--input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    .meter-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      background: #1e293b;
+      border: 1px solid var(--border);
+    }
+    .meter-title { font-weight: 700; color: var(--text); }
+    .meter-sub { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meter-bar {
+      height: 8px;
+      border-radius: 999px;
+      background: #1e293b;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .meter-fill { height: 100%; width: 0%; transition: width 0.25s; }
+    .meter-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); margin-top: 4px; font-size: 11px; }
     pre {
       background: #020617;
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 12px;
-      max-height: 280px;
+      max-height: 240px;
       overflow: auto;
       font-size: 12px;
       white-space: pre-wrap;
@@ -109,6 +148,10 @@
           <div class="note" style="margin:0;">Connected MQTT Users / Clients</div>
           <div id="clientCount" class="metric" style="color:var(--accent);">0</div>
         </div>
+      </div>
+      <div class="btn-row" style="margin-top:12px;">
+        <button id="installAppBtn" type="button" style="display:none;">Install in Chrome</button>
+        <button id="enableNotifBtn" type="button" class="secondary">Enable Notifications</button>
       </div>
       <div class="note">
         Settings &amp; FormSubmit quota guards persist in <code>localStorage</code>.
@@ -236,22 +279,28 @@
     </div>
 
     <div class="card">
-      <h2>Live MQTT Log</h2>
-      <pre id="log"></pre>
-      <div class="btn-row">
-        <button id="clearBtn" type="button" class="danger">Clear Log</button>
+      <div class="top-bar">
+        <h2 style="margin:0;">Function Meter Feed</h2>
+        <button id="clearBtn" type="button" class="danger sm">Clear Feed</button>
       </div>
+      <div id="meterFeed" class="meter-feed"></div>
+      <details style="margin-top:12px;">
+        <summary class="note" style="cursor:pointer;">Raw MQTT Log (debug)</summary>
+        <pre id="log" style="margin-top:8px;"></pre>
+      </details>
     </div>
   </div>
 
   <script>
-    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v5";
+    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v6";
     const FS_STATE_KEY = "esp8266_fs_quota_v1";
     const STALE_CLIENT_MS = 30000;
     const MAX_QUEUE = 20;
 
     let client = null;
     let browserConnected = false;
+    let swReg = null;
+    let deferredInstallPrompt = null;
     const seenClients = new Map();
     const pendingDigest = [];
 
@@ -304,10 +353,113 @@
         `${head}Queued: ${pendingDigest.length}/${MAX_QUEUE} | Used: ${s.dayCount}/${maxDay} day, ${s.monthCount}/${maxMonth} mo${backoffNote}`;
     }
 
+    function iconSvg(kind) {
+      const icons = {
+        telemetry: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><path d="M2 20h20M6 20v-6M12 20V9M18 20V4"/></svg>',
+        pong:      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>',
+        fwd:       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>',
+        alert:     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18.5A2 2 0 0 0 3.5 21.5h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
+        info:      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg>'
+      };
+      return icons[kind] || icons.info;
+    }
+
+    function escapeText(str) {
+      const div = document.createElement("div");
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function pushMeterEvent({ kind, label, detail, pct, valueText, color }) {
+      const feed = el("meterFeed");
+      const row = document.createElement("div");
+      row.className = "meter-item";
+      const safePct = Math.max(4, Math.min(100, Number(pct) || 0));
+      row.innerHTML = `
+        <div class="meter-icon">${iconSvg(kind)}</div>
+        <div style="min-width:0;">
+          <div class="meter-title">${escapeText(label)}</div>
+          <div class="meter-sub">${escapeText(detail)}</div>
+        </div>
+        <div>
+          <div class="meter-bar"><div class="meter-fill" style="width:${safePct}%;background:${color};"></div></div>
+          <div class="meter-val">${escapeText(valueText)}</div>
+        </div>
+      `;
+      feed.prepend(row);
+      while (feed.children.length > 40) feed.removeChild(feed.lastElementChild);
+    }
+
     function logLine(text) {
       const ts = new Date().toLocaleTimeString();
       el("log").textContent += `[${ts}] ${text}\n`;
       el("log").scrollTop = el("log").scrollHeight;
+
+      if (text.includes('"type":"telemetry"')) {
+        try {
+          const d = JSON.parse(text.slice(text.indexOf("{")));
+          const pct = Math.max(0, Math.min(100, Number(d.signal) || 0));
+          pushMeterEvent({
+            kind: "telemetry",
+            label: "Signal Meter",
+            detail: `${d.rssi} dBm · Heap ${d.heap} B`,
+            pct,
+            valueText: `${pct}%`,
+            color: pct >= 70 ? "var(--ok)" : (pct >= 40 ? "var(--warn)" : "var(--err)")
+          });
+        } catch (_) {}
+        return;
+      }
+
+      if (text.includes("PONG:")) {
+        const sent = Number(text.split("PONG:")[1]);
+        const rtt = Number.isFinite(sent) && sent > 0 ? Math.max(0, Date.now() - sent) : null;
+        const pct = rtt === null ? 50 : Math.max(5, Math.min(100, 100 - Math.min(95, rtt / 10)));
+        pushMeterEvent({
+          kind: "pong",
+          label: "Speed Meter",
+          detail: ts,
+          pct,
+          valueText: rtt === null ? "PONG" : `${rtt} ms`,
+          color: "var(--ok)"
+        });
+        return;
+      }
+
+      if (text.includes('"status":"rebooting"') || text.includes('"online":false') || text.includes("[ERR]") || text.includes("[FS ERR]")) {
+        pushMeterEvent({
+          kind: "alert",
+          label: "Alert Meter",
+          detail: text,
+          pct: 100,
+          valueText: "ALERT",
+          color: "var(--err)"
+        });
+        return;
+      }
+
+      if (text.includes("FWD:") || text.includes("[TX ")) {
+        const bytes = text.length;
+        const pct = Math.min(100, Math.round((bytes / 512) * 100));
+        pushMeterEvent({
+          kind: "fwd",
+          label: "Relay Meter",
+          detail: text,
+          pct,
+          valueText: `${bytes} B`,
+          color: "#a78bfa"
+        });
+        return;
+      }
+
+      pushMeterEvent({
+        kind: "info",
+        label: "Event",
+        detail: text,
+        pct: 25,
+        valueText: ts,
+        color: "var(--accent)"
+      });
     }
 
     function setConnected(ok, text) {
@@ -370,6 +522,15 @@
 
     function isCriticalAlert(text) {
       return text.includes('"status":"rebooting"') || text.includes('"online":false');
+    }
+
+    function showDeviceNotification(title, body) {
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      if (swReg && swReg.showNotification) {
+        swReg.showNotification(title, { body, tag: "esp8266-alert", renotify: true });
+      } else {
+        new Notification(title, { body });
+      }
     }
 
     async function flushFormSubmit(reason = "alert", forceManual = false) {
@@ -519,6 +680,10 @@
           return;
         }
 
+        if (isCriticalAlert(text) || text.startsWith("FWD:")) {
+          showDeviceNotification("ESP8266 Alert", text);
+        }
+
         const statusTopic = el("topicStatus").value.trim() || "iot/esp8266/status";
         if (el("fsEnabled").checked && topic === statusTopic && isCriticalAlert(text)) {
           pendingDigest.push(`[${new Date().toISOString()}] ${text}`);
@@ -543,6 +708,37 @@
         else logLine(`[TX ${topic}] ${msg}`);
       });
     }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").then((reg) => {
+        swReg = reg;
+        logLine("[PWA] Service worker registered");
+      }).catch((err) => logLine(`[PWA ERR] ${err.message}`));
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      el("installAppBtn").style.display = "block";
+    });
+
+    el("installAppBtn").addEventListener("click", async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      el("installAppBtn").style.display = "none";
+    });
+
+    el("enableNotifBtn").addEventListener("click", async () => {
+      if (!("Notification" in window)) {
+        logLine("[NOTIF] Not supported in this browser");
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      el("enableNotifBtn").textContent = perm === "granted" ? "Notifications On" : "Notifications Blocked";
+      logLine(`[NOTIF] Permission: ${perm}`);
+    });
 
     el("connectBtn").addEventListener("click", connectMqtt);
     el("disconnectBtn").addEventListener("click", () => {
@@ -598,7 +794,10 @@
       });
     });
 
-    el("clearBtn").addEventListener("click", () => { el("log").textContent = ""; });
+    el("clearBtn").addEventListener("click", () => {
+      el("log").textContent = "";
+      el("meterFeed").innerHTML = "";
+    });
 
     setInterval(renderClientCount, 5000);
     setInterval(() => updateFsStatus(), 15000);
