@@ -157,6 +157,7 @@
       <div class="btn-row" style="margin-top:12px;">
         <button id="installAppBtn" type="button" style="display:none;">Install in Chrome</button>
         <button id="enableNotifBtn" type="button" class="secondary">Enable Notifications</button>
+        <button id="testNotifBtn" type="button" class="secondary">Test Pop-Up</button>
       </div>
       <label class="check-row note">
         <input id="esp32SignalNotif" type="checkbox" checked />
@@ -328,7 +329,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v9";
+    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v10";
     const FS_STATE_KEY = "esp8266_fs_quota_v1";
     const LOG_OPEN_KEY = "esp8266_show_logs_v1";
     const STALE_CLIENT_MS = 30000;
@@ -398,12 +399,8 @@
       el("logDrawer").style.display = visible ? "block" : "none";
       el("toggleLogBtn").textContent = visible ? "Hide Logs" : "Show Logs";
       el("copyLogBtn").style.display = visible ? "inline-block" : "none";
-      if (visible) {
-        el("log").scrollTop = el("log").scrollHeight;
-      }
-      if (persist) {
-        localStorage.setItem(LOG_OPEN_KEY, visible ? "1" : "0");
-      }
+      if (visible) el("log").scrollTop = el("log").scrollHeight;
+      if (persist) localStorage.setItem(LOG_OPEN_KEY, visible ? "1" : "0");
     }
 
     function setCircle(id, pct, text, color) {
@@ -465,8 +462,7 @@
       for (const [id, lastSeen] of seenClients.entries()) {
         if (now - lastSeen > STALE_CLIENT_MS) seenClients.delete(id);
       }
-      const total = seenClients.size + (browserConnected ? 1 : 0);
-      el("clientCount").textContent = String(total);
+      el("clientCount").textContent = String(seenClients.size + (browserConnected ? 1 : 0));
     }
 
     function updateSignalUI(d) {
@@ -524,10 +520,13 @@
 
     function showDeviceNotification(title, body, tag = "esp-alert") {
       if (!("Notification" in window) || Notification.permission !== "granted") return;
+      const opts = { body, tag, renotify: true };
       if (swReg && swReg.showNotification) {
-        swReg.showNotification(title, { body, tag, renotify: true });
+        swReg.showNotification(title, opts).catch(() => {
+          try { new Notification(title, opts); } catch (_) {}
+        });
       } else {
-        new Notification(title, { body });
+        try { new Notification(title, opts); } catch (_) {}
       }
     }
 
@@ -539,13 +538,17 @@
         showDeviceNotification(
           isEsp32 ? "ESP32 Text Received" : "ESP8266 Text Received",
           msg || "(empty text)",
-          "esp-text"
+          `esp-text-${Date.now()}`
         );
         return;
       }
 
       if (isCriticalAlert(text)) {
-        showDeviceNotification(isEsp32 ? "ESP32 Critical Alert" : "ESP8266 Critical Alert", text, "esp-critical");
+        showDeviceNotification(
+          isEsp32 ? "ESP32 Critical Alert" : "ESP8266 Critical Alert",
+          text,
+          `esp-crit-${Date.now()}`
+        );
         return;
       }
 
@@ -772,6 +775,16 @@
       const perm = await Notification.requestPermission();
       el("enableNotifBtn").textContent = perm === "granted" ? "Notifications On" : "Notifications Blocked";
       logLine(`[NOTIF] Permission: ${perm}`);
+    });
+
+    el("testNotifBtn").addEventListener("click", async () => {
+      if (!("Notification" in window)) return;
+      if (Notification.permission === "default") await Notification.requestPermission();
+      if (Notification.permission !== "granted") {
+        logLine("[NOTIF] Blocked by Chrome/OS");
+        return;
+      }
+      showDeviceNotification("ESP Test Pop-Up", "Chrome notification pipeline is working", `esp-test-${Date.now()}`);
     });
 
     el("toggleLogBtn").addEventListener("click", () => {
