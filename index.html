@@ -190,10 +190,13 @@
           <div class="circle-label">Alerts</div>
         </div>
       </div>
-      <details style="margin-top:12px;">
-        <summary class="note" style="cursor:pointer;">Raw MQTT Log (debug)</summary>
-        <pre id="log" style="margin-top:8px;"></pre>
-      </details>
+      <div class="btn-row" style="margin-top:12px;">
+        <button id="toggleLogBtn" type="button" class="secondary">Show Logs</button>
+        <button id="copyLogBtn" type="button" class="secondary" style="display:none;">Copy Logs</button>
+      </div>
+      <div id="logDrawer" style="display:none;margin-top:10px;">
+        <pre id="log"></pre>
+      </div>
     </div>
 
     <div class="card">
@@ -325,8 +328,9 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v8";
+    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v9";
     const FS_STATE_KEY = "esp8266_fs_quota_v1";
+    const LOG_OPEN_KEY = "esp8266_show_logs_v1";
     const STALE_CLIENT_MS = 30000;
     const SIGNAL_NOTIF_COOLDOWN_MS = 60000;
     const MAX_QUEUE = 20;
@@ -388,6 +392,18 @@
       const head = prefix ? `${prefix} | ` : "";
       el("fsStatus").textContent =
         `${head}Queued: ${pendingDigest.length}/${MAX_QUEUE} | Used: ${s.dayCount}/${maxDay} day, ${s.monthCount}/${maxMonth} mo${backoffNote}`;
+    }
+
+    function setLogsVisible(visible, persist = true) {
+      el("logDrawer").style.display = visible ? "block" : "none";
+      el("toggleLogBtn").textContent = visible ? "Hide Logs" : "Show Logs";
+      el("copyLogBtn").style.display = visible ? "inline-block" : "none";
+      if (visible) {
+        el("log").scrollTop = el("log").scrollHeight;
+      }
+      if (persist) {
+        localStorage.setItem(LOG_OPEN_KEY, visible ? "1" : "0");
+      }
     }
 
     function setCircle(id, pct, text, color) {
@@ -487,6 +503,7 @@
       if (!el("clientId").value.trim()) {
         el("clientId").value = "gh-web-" + Math.random().toString(16).slice(2, 8);
       }
+      setLogsVisible(localStorage.getItem(LOG_OPEN_KEY) === "1", false);
       renderClientCount();
       updateFsStatus("Idle");
     }
@@ -755,6 +772,23 @@
       const perm = await Notification.requestPermission();
       el("enableNotifBtn").textContent = perm === "granted" ? "Notifications On" : "Notifications Blocked";
       logLine(`[NOTIF] Permission: ${perm}`);
+    });
+
+    el("toggleLogBtn").addEventListener("click", () => {
+      const isOpen = el("logDrawer").style.display !== "none";
+      setLogsVisible(!isOpen, true);
+    });
+
+    el("copyLogBtn").addEventListener("click", async () => {
+      const text = el("log").textContent || "";
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        el("copyLogBtn").textContent = "Copied!";
+        setTimeout(() => { el("copyLogBtn").textContent = "Copy Logs"; }, 1200);
+      } catch (_) {
+        logLine("[WARN] Clipboard copy blocked in this browser");
+      }
     });
 
     el("connectBtn").addEventListener("click", connectMqtt);
