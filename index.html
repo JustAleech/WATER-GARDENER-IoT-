@@ -163,6 +163,10 @@
         <input id="esp32SignalNotif" type="checkbox" checked />
         Pop up notifications when ESP32 receives signal/telemetry (60s cooldown)
       </label>
+      <label class="check-row note">
+        <input id="allLogsNotif" type="checkbox" />
+        Pop up Chrome notifications for ALL logs (skips 5s telemetry, PONG &amp; connect status)
+      </label>
       <div class="note">
         Settings &amp; FormSubmit quota guards persist in <code>localStorage</code>.
       </div>
@@ -329,7 +333,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v10";
+    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v11";
     const FS_STATE_KEY = "esp8266_fs_quota_v1";
     const LOG_OPEN_KEY = "esp8266_show_logs_v1";
     const STALE_CLIENT_MS = 30000;
@@ -411,12 +415,32 @@
       node.querySelector("span").textContent = text;
     }
 
+    function showDeviceNotification(title, body, tag = "esp-alert") {
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      const opts = { body, tag, renotify: true };
+      if (swReg && swReg.showNotification) {
+        swReg.showNotification(title, opts).catch(() => {
+          try { new Notification(title, opts); } catch (_) {}
+        });
+      } else {
+        try { new Notification(title, opts); } catch (_) {}
+      }
+    }
+
     function logLine(text) {
       const ts = new Date().toLocaleTimeString();
       el("log").textContent += `[${ts}] ${text}\n`;
       el("log").scrollTop = el("log").scrollHeight;
 
-      if (text.includes('"type":"telemetry"') || text.includes('"type":"signal"')) {
+      const isTelemetry = text.includes('"type":"telemetry"') || text.includes('"type":"signal"');
+      const isPong = text.includes("PONG:");
+      const isSelfStatus = text.startsWith("MQTT connected") || text.startsWith("Subscribed to") || text.startsWith("[PWA]");
+
+      if (el("allLogsNotif") && el("allLogsNotif").checked && !isTelemetry && !isPong && !isSelfStatus) {
+        showDeviceNotification("MQTT Log", text, `mqtt-log-${Date.now()}`);
+      }
+
+      if (isTelemetry) {
         try {
           const d = JSON.parse(text.slice(text.indexOf("{")));
           const rssi = Number(d.rssi);
@@ -429,7 +453,7 @@
         return;
       }
 
-      if (text.includes("PONG:")) {
+      if (isPong) {
         const sent = Number(text.split("PONG:")[1]);
         const rtt = Number.isFinite(sent) && sent > 0 ? Math.max(0, Date.now() - sent) : null;
         const pct = rtt === null ? 50 : Math.max(5, Math.min(100, 100 - Math.min(95, rtt / 10)));
@@ -494,6 +518,7 @@
         });
         if (typeof saved.fsEnabled === "boolean") el("fsEnabled").checked = saved.fsEnabled;
         if (typeof saved.esp32SignalNotif === "boolean") el("esp32SignalNotif").checked = saved.esp32SignalNotif;
+        if (typeof saved.allLogsNotif === "boolean") el("allLogsNotif").checked = saved.allLogsNotif;
       } catch (_) {}
 
       if (!el("clientId").value.trim()) {
@@ -507,7 +532,8 @@
     function saveConfig() {
       const cfg = {
         fsEnabled: el("fsEnabled").checked,
-        esp32SignalNotif: el("esp32SignalNotif").checked
+        esp32SignalNotif: el("esp32SignalNotif").checked,
+        allLogsNotif: el("allLogsNotif").checked
       };
       textFields.forEach((k) => { cfg[k] = el(k).value.trim(); });
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
@@ -516,18 +542,6 @@
 
     function isCriticalAlert(text) {
       return text.includes('"status":"rebooting"') || text.includes('"online":false');
-    }
-
-    function showDeviceNotification(title, body, tag = "esp-alert") {
-      if (!("Notification" in window) || Notification.permission !== "granted") return;
-      const opts = { body, tag, renotify: true };
-      if (swReg && swReg.showNotification) {
-        swReg.showNotification(title, opts).catch(() => {
-          try { new Notification(title, opts); } catch (_) {}
-        });
-      } else {
-        try { new Notification(title, opts); } catch (_) {}
-      }
     }
 
     function handleEspPopups(topic, text) {
@@ -851,7 +865,7 @@
       flushFormSubmit("test", true);
     });
 
-    ["fsEnabled", "esp32SignalNotif", "fsCooldown", "fsMaxDay", "fsMaxMonth"].forEach((id) => {
+    ["fsEnabled", "esp32SignalNotif", "allLogsNotif", "fsCooldown", "fsMaxDay", "fsMaxMonth"].forEach((id) => {
       el(id).addEventListener("change", () => {
         saveConfig();
         updateFsStatus("Saved");
