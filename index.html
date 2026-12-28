@@ -25,7 +25,7 @@
       margin: 0;
       padding: 16px;
     }
-    .wrap { max-width: 720px; margin: 0 auto; display: grid; gap: 14px; }
+    .wrap { max-width: 740px; margin: 0 auto; display: grid; gap: 14px; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -34,7 +34,8 @@
     }
     h1, h2 { margin: 0 0 10px; font-size: 1.15rem; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    @media (max-width: 600px) { .row { grid-template-columns: 1fr; } }
+    .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 640px) { .row, .row-3 { grid-template-columns: 1fr; } }
     label { display: block; font-size: 12px; color: var(--muted); margin-top: 8px; }
     input, textarea, button {
       width: 100%;
@@ -55,14 +56,19 @@
     }
     button.secondary { background: #475569; color: #fff; }
     button.danger { background: var(--err); color: #fff; }
+    button.sm { width: auto; padding: 8px 12px; font-size: 12px; margin-top: 0; }
     .btn-row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
     .btn-row button { flex: 1 1 150px; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
     .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--err); }
     .dot.ok { background: var(--ok); }
     .check-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: pointer; }
     .check-row input { width: auto; margin: 0; }
-    .metric { font-size: 1.3rem; font-weight: 700; margin-top: 2px; }
+    .metric-box { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+    .metric { font-size: 1.3rem; font-weight: 700; }
+    .signal-svg { width: 34px; height: 26px; flex: 0 0 auto; }
+    .signal-bar { fill: #334155; transition: fill 0.25s; }
     .bar-track {
       background: var(--input);
       border: 1px solid var(--border);
@@ -72,6 +78,8 @@
       overflow: hidden;
     }
     .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.3s, background 0.3s; }
+    .email-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+    .email-row input { margin-top: 0; flex: 1; }
     pre {
       background: #020617;
       border: 1px solid var(--border);
@@ -89,13 +97,21 @@
 <body>
   <div class="wrap">
     <div class="card">
-      <h1>ESP8266 GitHub MQTT Controller</h1>
-      <div class="status">
-        <span id="dot" class="dot"></span>
-        <span id="connText">Disconnected</span>
+      <div class="top-bar">
+        <div>
+          <h1>ESP8266 GitHub MQTT Controller</h1>
+          <div class="status">
+            <span id="dot" class="dot"></span>
+            <span id="connText">Disconnected</span>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div class="note" style="margin:0;">Connected MQTT Users / Clients</div>
+          <div id="clientCount" class="metric" style="color:var(--accent);">0</div>
+        </div>
       </div>
       <div class="note">
-        Settings persist in <code>localStorage</code> in this browser. Restrict your EMQX ACL to <code>iot/esp8266/#</code>.
+        Settings persist in <code>localStorage</code>. Client count tracks unique active clients observed on <code>status</code> (plus this browser when connected).
       </div>
     </div>
 
@@ -104,7 +120,15 @@
       <div class="row">
         <div>
           <div class="note">Wi-Fi Strength</div>
-          <div id="wifiVal" class="metric">-- dBm (--%)</div>
+          <div class="metric-box">
+            <svg id="signalIcon" class="signal-svg" viewBox="0 0 36 28" aria-label="Wi-Fi signal strength">
+              <rect class="signal-bar" data-level="1" x="2" y="20" width="5" height="6" rx="1.5" />
+              <rect class="signal-bar" data-level="2" x="10" y="15" width="5" height="11" rx="1.5" />
+              <rect class="signal-bar" data-level="3" x="18" y="9" width="5" height="17" rx="1.5" />
+              <rect class="signal-bar" data-level="4" x="26" y="3" width="5" height="23" rx="1.5" />
+            </svg>
+            <div id="wifiVal" class="metric">-- dBm (--%)</div>
+          </div>
           <div class="bar-track"><div id="wifiBar" class="bar-fill"></div></div>
         </div>
         <div>
@@ -160,6 +184,7 @@
       <div class="btn-row">
         <button id="connectBtn" type="button">Connect</button>
         <button id="disconnectBtn" type="button" class="secondary">Disconnect</button>
+        <button id="resetClientsBtn" type="button" class="secondary">Reset Client Tracker</button>
       </div>
     </div>
 
@@ -179,7 +204,10 @@
       <div class="row">
         <div>
           <label for="fsEmail">Recipient Email</label>
-          <input id="fsEmail" type="email" placeholder="you@example.com" />
+          <div class="email-row">
+            <input id="fsEmail" type="email" placeholder="you@example.com" />
+            <button id="fsDeleteEmailBtn" type="button" class="danger sm" title="Delete saved email">Delete Email</button>
+          </div>
         </div>
         <div>
           <label for="fsCooldown">Cooldown (seconds)</label>
@@ -206,9 +234,12 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v3";
+    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v4";
+    const STALE_CLIENT_MS = 30000;
     let client = null;
     let lastFormSubmitAt = 0;
+    let browserConnected = false;
+    const seenClients = new Map(); // clientId -> lastSeenMs
 
     const el = (id) => document.getElementById(id);
     const textFields = ["host", "port", "path", "clientId", "user", "pass", "topicFwd", "topicStatus", "fsEmail", "fsCooldown"];
@@ -220,17 +251,41 @@
     }
 
     function setConnected(ok, text) {
+      browserConnected = ok;
       el("dot").classList.toggle("ok", ok);
       el("connText").textContent = text;
+      renderClientCount();
+    }
+
+    function renderClientCount() {
+      const now = Date.now();
+      for (const [id, lastSeen] of seenClients.entries()) {
+        if (now - lastSeen > STALE_CLIENT_MS) {
+          seenClients.delete(id);
+        }
+      }
+      const total = seenClients.size + (browserConnected ? 1 : 0);
+      el("clientCount").textContent = String(total);
+      el("clientCount").title = seenClients.size
+        ? `Remote clients: ${Array.from(seenClients.keys()).join(", ")}`
+        : "No remote clients seen yet";
     }
 
     function updateSignalUI(d) {
       const rssi = Number(d.rssi);
       const pct = Math.max(0, Math.min(100, Number(d.signal) || 0));
+      const color = pct >= 70 ? "var(--ok)" : (pct >= 40 ? "var(--warn)" : "var(--err)");
+      const activeBars = pct === 0 ? 0 : pct < 25 ? 1 : pct < 50 ? 2 : pct < 75 ? 3 : 4;
+
       el("wifiVal").textContent = `${Number.isNaN(rssi) ? "--" : rssi} dBm (${pct}%)`;
       el("wifiBar").style.width = `${pct}%`;
-      el("wifiBar").style.background =
-        pct >= 70 ? "var(--ok)" : (pct >= 40 ? "var(--warn)" : "var(--err)");
+      el("wifiBar").style.background = color;
+
+      document.querySelectorAll("#signalIcon .signal-bar").forEach((bar) => {
+        const lvl = Number(bar.dataset.level);
+        bar.style.fill = lvl <= activeBars ? color : "#334155";
+      });
+
       el("netMeta").textContent =
         `Device: ${d.device || "--"} | IP: ${d.ip || "--"} | Heap: ${d.heap ?? "--"} B | Up: ${d.uptime ?? 0}s`;
     }
@@ -249,6 +304,7 @@
       if (!el("clientId").value.trim()) {
         el("clientId").value = "gh-web-" + Math.random().toString(16).slice(2, 8);
       }
+      renderClientCount();
     }
 
     function saveConfig() {
@@ -307,6 +363,23 @@
       }
     }
 
+    function trackClientFromPayload(text) {
+      if (!text.startsWith("{")) return null;
+      try {
+        const data = JSON.parse(text);
+        if (!data.device) return null;
+        if (data.online === false || data.status === "rebooting") {
+          seenClients.delete(data.device);
+        } else {
+          seenClients.set(data.device, Date.now());
+        }
+        renderClientCount();
+        return data;
+      } catch (_) {
+        return null;
+      }
+    }
+
     function connectMqtt() {
       const cfg = saveConfig();
       if (client) {
@@ -350,10 +423,9 @@
           return;
         }
 
-        if (text.startsWith("{") && text.includes('"type":"telemetry"')) {
-          try {
-            updateSignalUI(JSON.parse(text));
-          } catch (_) {}
+        const parsed = trackClientFromPayload(text);
+        if (parsed && parsed.type === "telemetry") {
+          updateSignalUI(parsed);
           return;
         }
 
@@ -391,6 +463,12 @@
       logLine("Disconnected by user");
     });
 
+    el("resetClientsBtn").addEventListener("click", () => {
+      seenClients.clear();
+      renderClientCount();
+      logLine("Cleared tracked remote MQTT clients");
+    });
+
     el("sendBtn").addEventListener("click", () => {
       const msg = el("payload").value;
       if (!msg.trim()) return;
@@ -398,13 +476,18 @@
       el("payload").value = "";
     });
 
-    el("pingBtn").addEventListener("click", () => {
-      publishText(`PING:${Date.now()}`, false);
-    });
+    el("pingBtn").addEventListener("click", () => publishText(`PING:${Date.now()}`, false));
 
     el("rebootBtn").addEventListener("click", () => {
       if (!confirm("Reboot the ESP8266 now?")) return;
       publishText("REBOOT", false);
+    });
+
+    el("fsDeleteEmailBtn").addEventListener("click", () => {
+      el("fsEmail").value = "";
+      saveConfig();
+      el("fsStatus").textContent = "Saved email deleted";
+      logLine("[FS] Deleted FormSubmit recipient email");
     });
 
     el("fsTestBtn").addEventListener("click", () => {
@@ -416,6 +499,7 @@
     el("fsEnabled").addEventListener("change", saveConfig);
     el("clearBtn").addEventListener("click", () => { el("log").textContent = ""; });
 
+    setInterval(renderClientCount, 5000);
     loadConfig();
   </script>
 </body>
