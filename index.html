@@ -15,6 +15,7 @@
       --muted: #94a3b8;
       --accent: #38bdf8;
       --ok: #22c55e;
+      --warn: #f59e0b;
       --err: #ef4444;
     }
     body {
@@ -61,6 +62,16 @@
     .dot.ok { background: var(--ok); }
     .check-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: pointer; }
     .check-row input { width: auto; margin: 0; }
+    .metric { font-size: 1.3rem; font-weight: 700; margin-top: 2px; }
+    .bar-track {
+      background: var(--input);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      height: 10px;
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.3s, background 0.3s; }
     pre {
       background: #020617;
       border: 1px solid var(--border);
@@ -85,6 +96,22 @@
       </div>
       <div class="note">
         Settings persist in <code>localStorage</code> in this browser. Restrict your EMQX ACL to <code>iot/esp8266/#</code>.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>ESP8266 Wi-Fi &amp; Network Speed</h2>
+      <div class="row">
+        <div>
+          <div class="note">Wi-Fi Strength</div>
+          <div id="wifiVal" class="metric">-- dBm (--%)</div>
+          <div class="bar-track"><div id="wifiBar" class="bar-fill"></div></div>
+        </div>
+        <div>
+          <div class="note">MQTT Speed (Round-Trip Latency)</div>
+          <div id="speedVal" class="metric">-- ms</div>
+          <div class="note" id="netMeta">Waiting for telemetry...</div>
+        </div>
       </div>
     </div>
 
@@ -179,7 +206,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v2";
+    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v3";
     let client = null;
     let lastFormSubmitAt = 0;
 
@@ -195,6 +222,17 @@
     function setConnected(ok, text) {
       el("dot").classList.toggle("ok", ok);
       el("connText").textContent = text;
+    }
+
+    function updateSignalUI(d) {
+      const rssi = Number(d.rssi);
+      const pct = Math.max(0, Math.min(100, Number(d.signal) || 0));
+      el("wifiVal").textContent = `${Number.isNaN(rssi) ? "--" : rssi} dBm (${pct}%)`;
+      el("wifiBar").style.width = `${pct}%`;
+      el("wifiBar").style.background =
+        pct >= 70 ? "var(--ok)" : (pct >= 40 ? "var(--warn)" : "var(--err)");
+      el("netMeta").textContent =
+        `Device: ${d.device || "--"} | IP: ${d.ip || "--"} | Heap: ${d.heap ?? "--"} B | Up: ${d.uptime ?? 0}s`;
     }
 
     function loadConfig() {
@@ -303,6 +341,22 @@
         const text = message.toString();
         logLine(`[RX ${topic}] ${text}`);
 
+        if (text.startsWith("PONG:")) {
+          const sent = Number(text.slice(5));
+          if (!Number.isNaN(sent) && sent > 0) {
+            const rtt = Math.max(0, Date.now() - sent);
+            el("speedVal").textContent = `${rtt} ms`;
+          }
+          return;
+        }
+
+        if (text.startsWith("{") && text.includes('"type":"telemetry"')) {
+          try {
+            updateSignalUI(JSON.parse(text));
+          } catch (_) {}
+          return;
+        }
+
         const statusTopic = el("topicStatus").value.trim() || "iot/esp8266/status";
         if (el("fsEnabled").checked && topic === statusTopic) {
           const reason = text.includes('"status":"rebooting"') ? "reboot" : "status";
@@ -344,7 +398,9 @@
       el("payload").value = "";
     });
 
-    el("pingBtn").addEventListener("click", () => publishText("PING", false));
+    el("pingBtn").addEventListener("click", () => {
+      publishText(`PING:${Date.now()}`, false);
+    });
 
     el("rebootBtn").addEventListener("click", () => {
       if (!confirm("Reboot the ESP8266 now?")) return;
