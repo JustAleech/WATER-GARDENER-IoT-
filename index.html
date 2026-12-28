@@ -3,14 +3,16 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ESP8266 MQTT Control Panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP8266 Live MQTT Dashboard</title>
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
 <style>
 :root {
-  --bg:#080d16; --panel:#111a29; --panel2:#172337;
-  --text:#e8eef8; --muted:#8998ad; --line:#26364d;
-  --blue:#3b82f6; --green:#22c55e; --red:#ef4444;
+  --bg:#080d16;--panel:#111b2b;--panel2:#172438;
+  --line:#26364c;--text:#edf3fc;--muted:#93a4ba;
+  --blue:#3985ff;--green:#20c779;--red:#ef5350;
+  --yellow:#eab308;
 }
 *{box-sizing:border-box}
 body{
@@ -18,183 +20,227 @@ body{
   font-family:Arial,sans-serif;
 }
 header{
-  padding:20px 5%;border-bottom:1px solid var(--line);
+  padding:19px 5%;border-bottom:1px solid var(--line);
   display:flex;justify-content:space-between;align-items:center;
-  flex-wrap:wrap;gap:12px;
+  gap:12px;flex-wrap:wrap;
 }
-h1{font-size:20px;margin:0}
+h1{font-size:19px;margin:0}
+h2{font-size:15px;margin:0 0 15px}
 small,.muted{color:var(--muted)}
-.status{display:flex;align-items:center;gap:8px;font-size:13px}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--red)}
-.dot.online{background:var(--green);box-shadow:0 0 10px var(--green)}
-main{max-width:1100px;margin:auto;padding:20px}
+main{max-width:1150px;margin:auto;padding:20px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
 .panel{
   background:var(--panel);border:1px solid var(--line);
   border-radius:13px;padding:18px;min-width:0;
 }
-.panel h2{font-size:15px;margin:0 0 16px}
 .full{grid-column:1/-1}
-input,select,textarea{
-  width:100%;padding:12px;margin:6px 0 12px;
-  background:#0b1320;border:1px solid var(--line);
-  border-radius:8px;color:var(--text);outline:none;
+input,textarea{
+  width:100%;background:#091321;color:var(--text);
+  border:1px solid var(--line);border-radius:8px;
+  padding:12px;margin:6px 0 13px;outline:none;
 }
 label{font-size:12px;color:var(--muted)}
 button{
-  border:0;border-radius:8px;padding:11px 15px;
-  color:white;background:var(--blue);font-weight:bold;
-  cursor:pointer;margin:3px;
+  background:var(--blue);color:white;border:0;
+  border-radius:8px;padding:11px 15px;
+  font-weight:bold;cursor:pointer;margin:3px;
 }
-button:disabled{opacity:.4;cursor:not-allowed}
 button.gray{background:#334155}
-button.green{background:#15803d}
 button.red{background:#b91c1c}
+button:disabled{opacity:.45;cursor:not-allowed}
 .actions{display:flex;flex-wrap:wrap;gap:5px}
+.status{display:flex;align-items:center;gap:9px;font-size:13px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--red)}
+.dot.online{background:var(--green);box-shadow:0 0 9px var(--green)}
 .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.metric{background:var(--panel2);padding:14px;border-radius:10px}
-.metric strong{display:block;font-size:21px;margin-top:8px}
+.metric{background:var(--panel2);padding:14px;border-radius:10px;min-width:0}
 .metric span{font-size:11px;color:var(--muted)}
+.metric strong{display:block;font-size:22px;margin-top:8px;overflow-wrap:anywhere}
+.signal-track{
+  height:10px;background:#26364c;border-radius:20px;
+  overflow:hidden;margin:12px 0 5px;
+}
+.signal-fill{
+  width:0;height:100%;background:var(--green);
+  border-radius:20px;transition:width .4s;
+}
+.signal-info{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
 .chat{
-  height:270px;overflow-y:auto;background:#080f1b;
+  height:270px;overflow-y:auto;background:#08111e;
   padding:12px;border-radius:9px;margin-bottom:12px;
 }
-.message{padding:9px 11px;margin:7px 0;border-radius:8px;
-  background:#172337;overflow-wrap:anywhere;font-size:13px}
-.message.out{border-left:3px solid var(--blue)}
+.message{
+  padding:10px 12px;margin:7px 0;border-radius:8px;
+  background:#172438;font-size:13px;overflow-wrap:anywhere;
+}
 .message.in{border-left:3px solid var(--green)}
-.message.system{border-left:3px solid #eab308;color:#cbd5e1}
-.message time{display:block;color:var(--muted);font-size:10px;margin-top:5px}
+.message.out{border-left:3px solid var(--blue)}
+.message.system{border-left:3px solid var(--yellow)}
+.message time{display:block;color:var(--muted);font-size:10px;margin-top:6px}
 .log{
-  height:180px;overflow:auto;background:#080f1b;
+  height:150px;overflow:auto;background:#08111e;
   border-radius:8px;padding:10px;font:12px monospace;
 }
-.log div{padding:4px 0;border-bottom:1px solid #172337;overflow-wrap:anywhere}
-footer{text-align:center;color:var(--muted);padding:25px;font-size:12px}
-@media(max-width:650px){
+.log div{padding:5px 0;border-bottom:1px solid #172438;overflow-wrap:anywhere}
+pre{
+  white-space:pre-wrap;overflow-wrap:anywhere;
+  background:#08111e;padding:12px;border-radius:8px;
+  color:#a9c7ed;font-size:12px;min-height:35px;
+}
+.warning{color:var(--yellow)}
+.good{color:var(--green)}
+.bad{color:var(--red)}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:25px}
+@media(max-width:700px){
+  main{padding:12px}
   .grid{grid-template-columns:1fr}
   .full{grid-column:auto}
-  .metrics{grid-template-columns:repeat(2,1fr)}
-  main{padding:12px}
+  .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 </style>
 </head>
-<body>
 
+<body>
 <header>
   <div>
-    <h1>ESP8266 MQTT PANEL</h1>
-    <small>GitHub Pages • EMQX Cloud</small>
+    <h1>ESP8266 LIVE DASHBOARD</h1>
+    <small>GitHub Pages · EMQX MQTT Cloud</small>
   </div>
   <div class="status">
-    <span class="dot" id="statusDot"></span>
-    <span id="connectionStatus">Disconnected</span>
+    <span class="dot" id="brokerDot"></span>
+    <span id="brokerStatus">MQTT Disconnected</span>
   </div>
 </header>
 
 <main>
 <div class="grid">
 
-  <section class="panel">
-    <h2>MQTT Connection</h2>
+<section class="panel">
+  <h2>MQTT Connection</h2>
 
-    <label>Broker WebSocket URL</label>
-    <input id="broker" value="wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt">
+  <label>WebSocket Broker URL</label>
+  <input id="broker"
+   value="wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt">
 
-    <label>Username</label>
-    <input id="username" placeholder="EMQX username">
+  <label>Username</label>
+  <input id="username" placeholder="EMQX username">
 
-    <label>Password</label>
-    <input id="password" type="password" placeholder="EMQX password">
+  <label>Password</label>
+  <input id="password" type="password" placeholder="EMQX password">
 
-    <label>Client ID</label>
-    <input id="clientId">
+  <label>Client ID</label>
+  <input id="clientId">
 
-    <div class="actions">
-      <button id="connectBtn" onclick="connectMQTT()">CONNECT</button>
-      <button class="red" onclick="disconnectMQTT()">DISCONNECT</button>
-    </div>
-    <p class="muted" id="connectionInfo">Waiting for connection.</p>
-  </section>
+  <div class="actions">
+    <button id="connectBtn" onclick="connectMQTT()">CONNECT</button>
+    <button class="red" onclick="disconnectMQTT()">DISCONNECT</button>
+  </div>
+  <p id="connectionInfo" class="muted">Waiting for connection.</p>
+</section>
 
-  <section class="panel">
-    <h2>ESP8266 Device</h2>
+<section class="panel">
+  <h2>ESP8266 Device Status</h2>
+  <div class="metric">
+    <span>DEVICE CONNECTION</span>
+    <strong id="deviceStatus">UNKNOWN</strong>
+    <small id="deviceMessage">Waiting for ESP8266 data...</small>
+  </div>
+  <p class="muted">Last telemetry: <b id="lastUpdate">Never</b></p>
+  <p class="muted">Last message: <b id="lastMessage">Never</b></p>
+  <p class="muted">Data age: <b id="dataAge">--</b></p>
+</section>
+
+<section class="panel full">
+  <h2>Wi-Fi Signal Monitor</h2>
+  <div class="metrics">
     <div class="metric">
-      <span>DEVICE STATUS</span>
-      <strong id="deviceStatus">UNKNOWN</strong>
+      <span>RSSI SIGNAL</span>
+      <strong id="rssi">-- dBm</strong>
     </div>
-    <p class="muted">Device topic: iot/esp8266/status</p>
-    <p class="muted">Last received: <span id="lastSeen">Never</span></p>
+    <div class="metric">
+      <span>WI-FI QUALITY</span>
+      <strong id="wifiPercent">--%</strong>
+    </div>
+    <div class="metric">
+      <span>ANALOG A0</span>
+      <strong id="analog">--</strong>
+    </div>
+    <div class="metric">
+      <span>UPTIME</span>
+      <strong id="uptime">--</strong>
+    </div>
+  </div>
+  <div class="signal-track">
+    <div class="signal-fill" id="signalFill"></div>
+  </div>
+  <div class="signal-info">
+    <span>Weak signal</span>
+    <b id="signalQuality">Waiting for data</b>
+    <span>Strong signal</span>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>ESP8266 Information</h2>
+  <div class="metrics" style="grid-template-columns:repeat(2,1fr)">
+    <div class="metric">
+      <span>LED STATUS</span>
+      <strong id="led">--</strong>
+    </div>
+    <div class="metric">
+      <span>DEVICE IP</span>
+      <strong id="ipAddress" style="font-size:14px">--</strong>
+    </div>
+  </div>
+  <p class="muted">Latest received device information:</p>
+  <pre id="deviceInfo">No device information received.</pre>
+</section>
+
+<section class="panel">
+  <h2>Device Commands</h2>
+  <p class="muted">Control your ESP8266 remotely.</p>
+  <div class="actions">
+    <button onclick="sendCommand('ON')">LED ON</button>
+    <button class="red" onclick="sendCommand('OFF')">LED OFF</button>
     <button class="gray" onclick="sendCommand('STATUS')">REQUEST STATUS</button>
-  </section>
+  </div>
+  <p class="muted">Commands are sent through:</p>
+  <small>iot/esp8266/command</small>
+</section>
 
-  <section class="panel full">
-    <h2>Live Telemetry</h2>
-    <div class="metrics">
-      <div class="metric"><span>ANALOG A0</span><strong id="analog">--</strong></div>
-      <div class="metric"><span>WI-FI RSSI</span><strong id="rssi">--</strong></div>
-      <div class="metric"><span>UPTIME</span><strong id="uptime">--</strong></div>
-      <div class="metric"><span>LED</span><strong id="led">--</strong></div>
-    </div>
-  </section>
+<section class="panel full">
+  <h2>ESP8266 Text Messaging</h2>
+  <div class="chat" id="chat">
+    <div class="message system">Connect to MQTT to start messaging.</div>
+  </div>
+  <label>Message to ESP8266</label>
+  <div style="display:flex;gap:8px">
+    <input id="chatInput" placeholder="Type your message..." style="margin:6px 0">
+    <button onclick="sendText()">SEND</button>
+  </div>
+  <small>Outgoing topic: iot/esp8266/reply</small>
+</section>
 
-  <section class="panel">
-    <h2>Device Controls</h2>
-    <p class="muted">Send commands to your ESP8266 NodeMCU.</p>
-    <div class="actions">
-      <button class="green" onclick="sendCommand('ON')">LED ON</button>
-      <button class="red" onclick="sendCommand('OFF')">LED OFF</button>
-      <button class="gray" onclick="sendCommand('STATUS')">STATUS</button>
-    </div>
-    <hr style="border-color:var(--line);margin:18px 0">
-    <label>Custom command</label>
-    <input id="customCommand" placeholder="Enter command">
-    <button onclick="sendCustomCommand()">SEND COMMAND</button>
-  </section>
-
-  <section class="panel">
-    <h2>Publish Message</h2>
-    <label>Destination topic</label>
-    <select id="sendTopic">
-      <option value="iot/esp8266/reply">ESP8266 Reply</option>
-      <option value="iot/esp8266/command">ESP8266 Command</option>
-      <option value="iot/broadcast/text">Broadcast</option>
-    </select>
-    <label>Message</label>
-    <textarea id="messageInput" rows="3" placeholder="Type your message..."></textarea>
-    <button onclick="sendMessage()">PUBLISH MESSAGE</button>
-  </section>
-
-  <section class="panel full">
-    <h2>Live Messaging</h2>
-    <div class="chat" id="chat">
-      <div class="message system">MQTT chat ready. Connect to your broker first.</div>
-    </div>
-    <div style="display:flex;gap:8px">
-      <input id="chatInput" placeholder="Write a message..." style="margin:0">
-      <button onclick="sendChat()">SEND</button>
-    </div>
-  </section>
-
-  <section class="panel full">
-    <h2>MQTT Activity Monitor</h2>
-    <div class="actions" style="margin-bottom:10px">
-      <button class="gray" onclick="clearLog()">CLEAR LOG</button>
-    </div>
-    <div class="log" id="log"></div>
-  </section>
+<section class="panel full">
+  <h2>MQTT Activity Log</h2>
+  <button class="gray" onclick="clearLog()">CLEAR LOG</button>
+  <div class="log" id="log"></div>
+</section>
 
 </div>
 </main>
 
-<footer>ESP8266 MQTT WebPanel • Secure WebSocket • GitHub Pages</footer>
+<footer>ESP8266 Live MQTT Dashboard · Automatic telemetry updates</footer>
 
 <script>
 let client = null;
 let connected = false;
+let lastTelemetryTime = 0;
+let lastAnyMessageTime = 0;
+let deviceOnline = false;
 
-const TOPICS = {
-  incoming: "iot/esp8266/text",
+const T = {
+  text: "iot/esp8266/text",
   reply: "iot/esp8266/reply",
   command: "iot/esp8266/command",
   data: "iot/esp8266/data",
@@ -205,20 +251,20 @@ const TOPICS = {
 document.getElementById("clientId").value =
   "WebPanel_" + Math.random().toString(16).slice(2,10);
 
-function log(text) {
-  const box = document.getElementById("log");
+function log(message) {
   const line = document.createElement("div");
-  line.textContent = new Date().toLocaleTimeString() + " | " + text;
+  line.textContent = new Date().toLocaleTimeString() + " | " + message;
+  const box = document.getElementById("log");
   box.prepend(line);
 }
 
-function chatMessage(text, type="system") {
+function chatMessage(message,type) {
   const box = document.getElementById("chat");
   const item = document.createElement("div");
   item.className = "message " + type;
 
   const content = document.createElement("span");
-  content.textContent = text;
+  content.textContent = message;
 
   const time = document.createElement("time");
   time.textContent = new Date().toLocaleTimeString();
@@ -226,20 +272,23 @@ function chatMessage(text, type="system") {
   item.append(content,time);
   box.appendChild(item);
   box.scrollTop = box.scrollHeight;
+
+  document.getElementById("lastMessage").textContent =
+    new Date().toLocaleTimeString();
 }
 
-function setConnection(value, message) {
+function setBrokerState(value,message) {
   connected = value;
-  document.getElementById("statusDot").classList.toggle("online",value);
-  document.getElementById("connectionStatus").textContent =
-    value ? "Connected" : "Disconnected";
+  document.getElementById("brokerDot").classList.toggle("online",value);
+  document.getElementById("brokerStatus").textContent =
+    value ? "MQTT Connected" : "MQTT Disconnected";
   document.getElementById("connectionInfo").textContent = message;
   document.getElementById("connectBtn").disabled = value;
 }
 
 function connectMQTT() {
-  if (client) {
-    try { client.end(true); } catch(e) {}
+  if(client) {
+    client.end(true);
     client = null;
   }
 
@@ -248,96 +297,88 @@ function connectMQTT() {
   const password = document.getElementById("password").value;
   const clientId = document.getElementById("clientId").value.trim();
 
-  if (!url || !username || !password || !clientId) {
-    alert("Please enter broker URL, username, password and client ID.");
+  if(!url || !username || !password || !clientId) {
+    alert("Enter all MQTT connection details.");
     return;
   }
 
-  setConnection(false,"Connecting to EMQX...");
-  log("Connecting to broker...");
+  setBrokerState(false,"Connecting...");
+  log("Connecting to EMQX...");
 
   try {
     client = mqtt.connect(url,{
-      clientId: clientId,
-      username: username,
-      password: password,
-      clean: true,
-      connectTimeout: 10000,
-      reconnectPeriod: 3000,
-      keepalive: 30
+      clientId,
+      username,
+      password,
+      clean:true,
+      connectTimeout:10000,
+      reconnectPeriod:3000,
+      keepalive:30
     });
 
-    client.on("connect",function(){
-      setConnection(true,"Connected to EMQX Cloud.");
-      log("MQTT connection established.");
-      chatMessage("Connected to MQTT broker.");
+    client.on("connect",function() {
+      setBrokerState(true,"Connected. Listening for ESP8266 updates.");
+      log("Connected to MQTT broker.");
+      chatMessage("MQTT connection established.","system");
 
-      const subscriptions = [
+      client.subscribe([
         "iot/esp8266/#",
         "iot/broadcast/#"
-      ];
-
-      client.subscribe(subscriptions,{qos:0},function(err){
+      ],function(err) {
         if(err) log("Subscription error: " + err.message);
-        else log("Subscribed to ESP8266 and broadcast topics.");
+        else log("Subscribed to ESP8266 topics.");
       });
     });
 
-    client.on("reconnect",function(){
+    client.on("reconnect",function() {
+      setBrokerState(false,"Reconnecting to MQTT...");
       log("Reconnecting...");
-      setConnection(false,"Reconnecting...");
     });
 
-    client.on("offline",function(){
-      setConnection(false,"MQTT offline.");
-      log("MQTT client offline.");
+    client.on("offline",function() {
+      setBrokerState(false,"MQTT client offline.");
+      log("MQTT offline.");
     });
 
-    client.on("close",function(){
-      setConnection(false,"Connection closed.");
+    client.on("close",function() {
+      setBrokerState(false,"MQTT connection closed.");
     });
 
-    client.on("error",function(err){
+    client.on("error",function(err) {
       log("MQTT error: " + err.message);
-      setConnection(false,"MQTT error: " + err.message);
+      setBrokerState(false,"MQTT error: " + err.message);
     });
 
-    client.on("message",function(topic,payload){
+    client.on("message",function(topic,payload) {
       const message = payload.toString();
-      log("RECEIVED [" + topic + "] " + message);
-      document.getElementById("lastSeen").textContent =
-        new Date().toLocaleTimeString();
+      lastAnyMessageTime = Date.now();
 
-      if(topic === TOPICS.incoming || topic === TOPICS.broadcast){
+      log("RECEIVED [" + topic + "] " + message);
+
+      if(topic === T.data) {
+        receiveTelemetry(message);
+      }
+      else if(topic === T.status) {
+        const state = message.trim().toLowerCase();
+        if(state.includes("offline")) {
+          deviceOnline = false;
+          updateDeviceStatus();
+        } else if(state.includes("online")) {
+          deviceOnline = true;
+          updateDeviceStatus();
+        }
+      }
+      else if(topic === T.text) {
         chatMessage("ESP8266: " + message,"in");
       }
-
-      if(topic === TOPICS.status){
-        const state = message.toLowerCase();
-        document.getElementById("deviceStatus").textContent =
-          state.includes("offline") ? "OFFLINE" : "ONLINE";
-      }
-
-      if(topic === TOPICS.data){
-        try {
-          const data = JSON.parse(message);
-          if(data.analog !== undefined)
-            document.getElementById("analog").textContent = data.analog;
-          if(data.rssi !== undefined)
-            document.getElementById("rssi").textContent = data.rssi + " dBm";
-          if(data.uptime !== undefined)
-            document.getElementById("uptime").textContent = data.uptime + " s";
-          if(data.led !== undefined)
-            document.getElementById("led").textContent = data.led;
-        } catch(e) {
-          log("Telemetry JSON parsing failed.");
-        }
+      else if(topic === T.broadcast) {
+        chatMessage("Broadcast: " + message,"in");
       }
     });
 
   } catch(err) {
-    setConnection(false,"Unable to start MQTT connection.");
-    log("Connection error: " + err.message);
+    setBrokerState(false,"Connection failed.");
+    log(err.message);
   }
 }
 
@@ -346,9 +387,130 @@ function disconnectMQTT() {
     client.end(true);
     client = null;
   }
-  setConnection(false,"Disconnected manually.");
-  log("Disconnected.");
+  setBrokerState(false,"Disconnected manually.");
+  deviceOnline = false;
+  updateDeviceStatus();
+  log("Disconnected manually.");
 }
+
+function receiveTelemetry(message) {
+  let data;
+
+  try {
+    data = JSON.parse(message);
+  } catch(e) {
+    log("Invalid telemetry JSON.");
+    return;
+  }
+
+  lastTelemetryTime = Date.now();
+  deviceOnline = true;
+  updateDeviceStatus();
+
+  // Accept standard and alternative field names.
+  const analog = data.analog ?? data.a0;
+  const rssi = data.rssi ?? data.wifi_rssi;
+  const uptime = data.uptime ?? data.uptime_seconds;
+  const led = data.led ?? data.LED;
+  const ip = data.ip ?? data.ipAddress;
+
+  if(analog !== undefined)
+    document.getElementById("analog").textContent = analog;
+
+  if(rssi !== undefined) updateWiFi(rssi);
+
+  if(uptime !== undefined)
+    document.getElementById("uptime").textContent =
+      formatUptime(Number(uptime));
+
+  if(led !== undefined)
+    document.getElementById("led").textContent = led;
+
+  if(ip !== undefined)
+    document.getElementById("ipAddress").textContent = ip;
+
+  document.getElementById("lastUpdate").textContent =
+    new Date().toLocaleTimeString();
+
+  document.getElementById("deviceInfo").textContent =
+    JSON.stringify(data,null,2);
+
+  document.getElementById("deviceMessage").textContent =
+    "Receiving live telemetry.";
+}
+
+function updateWiFi(value) {
+  const rssi = Number(value);
+  if(!Number.isFinite(rssi)) return;
+
+  // Approximate quality mapping for typical Wi-Fi RSSI.
+  const percent = Math.max(0,Math.min(100,
+    Math.round((rssi + 100) * 2)
+  ));
+
+  document.getElementById("rssi").textContent = rssi + " dBm";
+  document.getElementById("wifiPercent").textContent = percent + "%";
+  document.getElementById("signalFill").style.width = percent + "%";
+
+  let quality = "Very weak";
+  if(rssi >= -50) quality = "Excellent";
+  else if(rssi >= -60) quality = "Very good";
+  else if(rssi >= -70) quality = "Good";
+  else if(rssi >= -80) quality = "Weak";
+
+  document.getElementById("signalQuality").textContent = quality;
+}
+
+function formatUptime(seconds) {
+  if(!Number.isFinite(seconds)) return seconds;
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  const secs = Math.floor(seconds % 60);
+
+  if(days > 0) return days + "d " + hours + "h";
+  if(hours > 0) return hours + "h " + mins + "m";
+  if(mins > 0) return mins + "m " + secs + "s";
+  return secs + "s";
+}
+
+function updateDeviceStatus() {
+  const status = document.getElementById("deviceStatus");
+  const message = document.getElementById("deviceMessage");
+
+  if(!connected) {
+    status.textContent = "UNKNOWN";
+    status.className = "";
+    message.textContent = "MQTT is disconnected.";
+  }
+  else if(deviceOnline) {
+    status.textContent = "ONLINE";
+    status.className = "good";
+    message.textContent = "ESP8266 is communicating.";
+  }
+  else {
+    status.textContent = "OFFLINE";
+    status.className = "bad";
+    message.textContent = "No recent telemetry or offline status.";
+  }
+}
+
+// Automatic freshness check; does not reload the page.
+setInterval(function() {
+  if(lastTelemetryTime) {
+    const age = Math.floor((Date.now() - lastTelemetryTime) / 1000);
+    document.getElementById("dataAge").textContent = age + " seconds ago";
+
+    if(age > 20) {
+      deviceOnline = false;
+      document.getElementById("deviceMessage").textContent =
+        "Telemetry is stale. Check ESP8266 connection.";
+      updateDeviceStatus();
+    }
+  } else {
+    document.getElementById("dataAge").textContent = "--";
+  }
+},1000);
 
 function publish(topic,message) {
   if(!client || !connected) {
@@ -356,43 +518,24 @@ function publish(topic,message) {
     return false;
   }
 
-  client.publish(topic,message,{qos:0,retain:false},function(err){
+  client.publish(topic,message,{qos:0,retain:false},function(err) {
     if(err) log("Publish error: " + err.message);
-    else log("PUBLISHED [" + topic + "] " + message);
+    else log("SENT [" + topic + "] " + message);
   });
   return true;
 }
 
 function sendCommand(command) {
-  if(publish(TOPICS.command,command)){
+  if(publish(T.command,command))
     chatMessage("Command sent: " + command,"out");
-  }
 }
 
-function sendCustomCommand() {
-  const command = document.getElementById("customCommand").value.trim();
-  if(!command) return;
-  sendCommand(command);
-  document.getElementById("customCommand").value = "";
-}
-
-function sendMessage() {
-  const topic = document.getElementById("sendTopic").value;
-  const message = document.getElementById("messageInput").value.trim();
-  if(!message) return;
-
-  if(publish(topic,message)){
-    chatMessage("You: " + message,"out");
-    document.getElementById("messageInput").value = "";
-  }
-}
-
-function sendChat() {
+function sendText() {
   const input = document.getElementById("chatInput");
   const message = input.value.trim();
   if(!message) return;
 
-  if(publish(TOPICS.reply,message)){
+  if(publish(T.reply,message)) {
     chatMessage("You: " + message,"out");
     input.value = "";
   }
@@ -402,8 +545,8 @@ function clearLog() {
   document.getElementById("log").innerHTML = "";
 }
 
-document.getElementById("chatInput").addEventListener("keydown",function(e){
-  if(e.key === "Enter") sendChat();
+document.getElementById("chatInput").addEventListener("keydown",function(e) {
+  if(e.key === "Enter") sendText();
 });
 </script>
 </body>
