@@ -24,7 +24,7 @@
       margin: 0;
       padding: 16px;
     }
-    .wrap { max-width: 680px; margin: 0 auto; display: grid; gap: 14px; }
+    .wrap { max-width: 720px; margin: 0 auto; display: grid; gap: 14px; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -59,6 +59,8 @@
     .status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
     .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--err); }
     .dot.ok { background: var(--ok); }
+    .check-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: pointer; }
+    .check-row input { width: auto; margin: 0; }
     pre {
       background: #020617;
       border: 1px solid var(--border);
@@ -82,7 +84,7 @@
         <span id="connText">Disconnected</span>
       </div>
       <div class="note">
-        Credentials stay in <code>localStorage</code> in this browser. Use an EMQX ACL restricted to <code>iot/esp8266/#</code>.
+        Settings persist in <code>localStorage</code> in this browser. Restrict your EMQX ACL to <code>iot/esp8266/#</code>.
       </div>
     </div>
 
@@ -146,6 +148,28 @@
     </div>
 
     <div class="card">
+      <h2>Auto-Forward to FormSubmit</h2>
+      <div class="row">
+        <div>
+          <label for="fsEmail">Recipient Email</label>
+          <input id="fsEmail" type="email" placeholder="you@example.com" />
+        </div>
+        <div>
+          <label for="fsCooldown">Cooldown (seconds)</label>
+          <input id="fsCooldown" type="number" value="30" min="5" />
+        </div>
+      </div>
+      <label class="check-row note">
+        <input id="fsEnabled" type="checkbox" />
+        Auto-send incoming ESP8266 status/forwarded text via FormSubmit AJAX
+      </label>
+      <div class="btn-row">
+        <button id="fsTestBtn" type="button" class="secondary">Send Test Report</button>
+      </div>
+      <div class="note" id="fsStatus">Idle</div>
+    </div>
+
+    <div class="card">
       <h2>Live MQTT Log</h2>
       <pre id="log"></pre>
       <div class="btn-row">
@@ -155,11 +179,12 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v1";
+    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v2";
     let client = null;
+    let lastFormSubmitAt = 0;
 
     const el = (id) => document.getElementById(id);
-    const fields = ["host", "port", "path", "clientId", "user", "pass", "topicFwd", "topicStatus"];
+    const textFields = ["host", "port", "path", "clientId", "user", "pass", "topicFwd", "topicStatus", "fsEmail", "fsCooldown"];
 
     function logLine(text) {
       const ts = new Date().toLocaleTimeString();
@@ -175,20 +200,73 @@
     function loadConfig() {
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-        fields.forEach((k) => {
+        textFields.forEach((k) => {
           if (saved[k] !== undefined && saved[k] !== "") el(k).value = saved[k];
         });
+        if (typeof saved.fsEnabled === "boolean") {
+          el("fsEnabled").checked = saved.fsEnabled;
+        }
       } catch (_) {}
-      if (!el("clientId").value) {
+
+      if (!el("clientId").value.trim()) {
         el("clientId").value = "gh-web-" + Math.random().toString(16).slice(2, 8);
       }
     }
 
     function saveConfig() {
-      const cfg = {};
-      fields.forEach((k) => { cfg[k] = el(k).value.trim(); });
+      const cfg = { fsEnabled: el("fsEnabled").checked };
+      textFields.forEach((k) => { cfg[k] = el(k).value.trim(); });
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
       return cfg;
+    }
+
+    async function sendToFormSubmit(topic, payloadText, reason = "mqtt") {
+      const email = el("fsEmail").value.trim();
+      if (!email) {
+        logLine("[FS WARN] Set a FormSubmit recipient email first");
+        return;
+      }
+
+      const cooldownMs = Math.max(5, Number(el("fsCooldown").value) || 30) * 1000;
+      const now = Date.now();
+      if (reason !== "test" && now - lastFormSubmitAt < cooldownMs) {
+        const left = Math.ceil((cooldownMs - (now - lastFormSubmitAt)) / 1000);
+        logLine(`[FS SKIP] Cooldown active (${left}s left)`);
+        return;
+      }
+      lastFormSubmitAt = now;
+
+      const endpoint = `https://formsubmit.co/ajax/${encodeURIComponent(email)}`;
+      const body = {
+        _subject: `ESP8266 MQTT Report (${reason})`,
+        _template: "table",
+        device_client_id: el("clientId").value.trim(),
+        broker_host: el("host").value.trim(),
+        topic,
+        payload: payloadText,
+        sent_at: new Date().toISOString()
+      };
+
+      el("fsStatus").textContent = "Sending...";
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === "false") {
+          throw new Error(data.message || `HTTP ${res.status}`);
+        }
+        el("fsStatus").textContent = `Sent at ${new Date().toLocaleTimeString()}`;
+        logLine(`[FS OK] Sent ${reason} report to ${email}`);
+      } catch (err) {
+        el("fsStatus").textContent = `Error: ${err.message}`;
+        logLine(`[FS ERR] ${err.message}`);
+      }
     }
 
     function connectMqtt() {
@@ -198,7 +276,8 @@
         client = null;
       }
 
-      const url = `wss://${cfg.host}:${cfg.port}${cfg.path.startsWith("/") ? cfg.path : "/" + cfg.path}`;
+      const cleanPath = cfg.path.startsWith("/") ? cfg.path : "/" + cfg.path;
+      const url = `wss://${cfg.host}:${cfg.port}${cleanPath}`;
       setConnected(false, `Connecting to ${url}...`);
       logLine(`Connecting to ${url}`);
 
@@ -221,7 +300,14 @@
       });
 
       client.on("message", (topic, message) => {
-        logLine(`[RX ${topic}] ${message.toString()}`);
+        const text = message.toString();
+        logLine(`[RX ${topic}] ${text}`);
+
+        const statusTopic = el("topicStatus").value.trim() || "iot/esp8266/status";
+        if (el("fsEnabled").checked && topic === statusTopic) {
+          const reason = text.includes('"status":"rebooting"') ? "reboot" : "status";
+          sendToFormSubmit(topic, text, reason);
+        }
       });
 
       client.on("reconnect", () => setConnected(false, "Reconnecting..."));
@@ -265,6 +351,13 @@
       publishText("REBOOT", false);
     });
 
+    el("fsTestBtn").addEventListener("click", () => {
+      saveConfig();
+      const topic = el("topicStatus").value.trim() || "iot/esp8266/status";
+      sendToFormSubmit(topic, "Manual test payload from GitHub Pages", "test");
+    });
+
+    el("fsEnabled").addEventListener("change", saveConfig);
     el("clearBtn").addEventListener("click", () => { el("log").textContent = ""; });
 
     loadConfig();
