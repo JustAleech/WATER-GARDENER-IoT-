@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ESP8266 GitHub MQTT Controller</title>
+  <title>ESP8266 / ESP32 GitHub MQTT Controller</title>
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#0f172a" />
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
@@ -143,7 +143,7 @@
     <div class="card">
       <div class="top-bar">
         <div>
-          <h1>ESP8266 GitHub MQTT Controller</h1>
+          <h1>ESP8266 / ESP32 MQTT Controller</h1>
           <div class="status">
             <span id="dot" class="dot"></span>
             <span id="connText">Disconnected</span>
@@ -158,6 +158,10 @@
         <button id="installAppBtn" type="button" style="display:none;">Install in Chrome</button>
         <button id="enableNotifBtn" type="button" class="secondary">Enable Notifications</button>
       </div>
+      <label class="check-row note">
+        <input id="esp32SignalNotif" type="checkbox" checked />
+        Pop up notifications when ESP32 receives signal/telemetry (60s cooldown)
+      </label>
       <div class="note">
         Settings &amp; FormSubmit quota guards persist in <code>localStorage</code>.
       </div>
@@ -193,7 +197,7 @@
     </div>
 
     <div class="card">
-      <h2>ESP8266 Wi-Fi &amp; Network Speed</h2>
+      <h2>ESP Wi-Fi &amp; Network Speed</h2>
       <div class="row">
         <div>
           <div class="note">Wi-Fi Strength</div>
@@ -254,9 +258,16 @@
           <input id="topicFwd" value="iot/esp8266/forward" />
         </div>
         <div>
-          <label for="topicStatus">Status Topic (Subscribe)</label>
+          <label for="topicStatus">ESP8266 Status Topic (Subscribe)</label>
           <input id="topicStatus" value="iot/esp8266/status" />
         </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="topicEsp32Status">ESP32 Status Topic (Subscribe)</label>
+          <input id="topicEsp32Status" value="iot/esp32/status" />
+        </div>
+        <div></div>
       </div>
       <div class="btn-row">
         <button id="connectBtn" type="button">Connect</button>
@@ -272,7 +283,7 @@
       <div class="btn-row">
         <button id="sendBtn" type="button">Publish Text</button>
         <button id="pingBtn" type="button" class="secondary">Send PING</button>
-        <button id="rebootBtn" type="button" class="danger">Reboot ESP8266</button>
+        <button id="rebootBtn" type="button" class="danger">Reboot Device</button>
       </div>
     </div>
 
@@ -314,9 +325,10 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v7";
+    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v8";
     const FS_STATE_KEY = "esp8266_fs_quota_v1";
     const STALE_CLIENT_MS = 30000;
+    const SIGNAL_NOTIF_COOLDOWN_MS = 60000;
     const MAX_QUEUE = 20;
 
     let client = null;
@@ -324,13 +336,15 @@
     let swReg = null;
     let deferredInstallPrompt = null;
     let alertCount = 0;
+    let lastSignalNotifAt = 0;
     const seenClients = new Map();
     const pendingDigest = [];
 
     const el = (id) => document.getElementById(id);
     const textFields = [
       "host", "port", "path", "clientId", "user", "pass",
-      "topicFwd", "topicStatus", "fsEmail", "fsCooldown", "fsMaxDay", "fsMaxMonth"
+      "topicFwd", "topicStatus", "topicEsp32Status",
+      "fsEmail", "fsCooldown", "fsMaxDay", "fsMaxMonth"
     ];
 
     function dayKey(d = new Date()) {
@@ -389,10 +403,13 @@
       el("log").textContent += `[${ts}] ${text}\n`;
       el("log").scrollTop = el("log").scrollHeight;
 
-      if (text.includes('"type":"telemetry"')) {
+      if (text.includes('"type":"telemetry"') || text.includes('"type":"signal"')) {
         try {
           const d = JSON.parse(text.slice(text.indexOf("{")));
-          const pct = Math.max(0, Math.min(100, Number(d.signal) || 0));
+          const rssi = Number(d.rssi);
+          const pct = d.signal !== undefined
+            ? Math.max(0, Math.min(100, Number(d.signal) || 0))
+            : Math.max(0, Math.min(100, 2 * (rssi + 100)));
           const color = pct >= 70 ? "var(--ok)" : (pct >= 40 ? "var(--warn)" : "var(--err)");
           setCircle("cmSignal", pct, `${pct}%`, color);
         } catch (_) {}
@@ -438,7 +455,9 @@
 
     function updateSignalUI(d) {
       const rssi = Number(d.rssi);
-      const pct = Math.max(0, Math.min(100, Number(d.signal) || 0));
+      const pct = d.signal !== undefined
+        ? Math.max(0, Math.min(100, Number(d.signal) || 0))
+        : Math.max(0, Math.min(100, 2 * (rssi + 100)));
       const color = pct >= 70 ? "var(--ok)" : (pct >= 40 ? "var(--warn)" : "var(--err)");
       const activeBars = pct === 0 ? 0 : pct < 25 ? 1 : pct < 50 ? 2 : pct < 75 ? 3 : 4;
 
@@ -462,6 +481,7 @@
           if (saved[k] !== undefined && saved[k] !== "") el(k).value = saved[k];
         });
         if (typeof saved.fsEnabled === "boolean") el("fsEnabled").checked = saved.fsEnabled;
+        if (typeof saved.esp32SignalNotif === "boolean") el("esp32SignalNotif").checked = saved.esp32SignalNotif;
       } catch (_) {}
 
       if (!el("clientId").value.trim()) {
@@ -472,7 +492,10 @@
     }
 
     function saveConfig() {
-      const cfg = { fsEnabled: el("fsEnabled").checked };
+      const cfg = {
+        fsEnabled: el("fsEnabled").checked,
+        esp32SignalNotif: el("esp32SignalNotif").checked
+      };
       textFields.forEach((k) => { cfg[k] = el(k).value.trim(); });
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
       return cfg;
@@ -482,12 +505,47 @@
       return text.includes('"status":"rebooting"') || text.includes('"online":false');
     }
 
-    function showDeviceNotification(title, body) {
+    function showDeviceNotification(title, body, tag = "esp-alert") {
       if (!("Notification" in window) || Notification.permission !== "granted") return;
       if (swReg && swReg.showNotification) {
-        swReg.showNotification(title, { body, tag: "esp8266-alert", renotify: true });
+        swReg.showNotification(title, { body, tag, renotify: true });
       } else {
         new Notification(title, { body });
+      }
+    }
+
+    function handleEspPopups(topic, text) {
+      const isEsp32 = topic.toLowerCase().includes("esp32") || text.toLowerCase().includes("esp32");
+
+      if (text.startsWith("FWD:")) {
+        const msg = text.slice(4).trim();
+        showDeviceNotification(
+          isEsp32 ? "ESP32 Text Received" : "ESP8266 Text Received",
+          msg || "(empty text)",
+          "esp-text"
+        );
+        return;
+      }
+
+      if (isCriticalAlert(text)) {
+        showDeviceNotification(isEsp32 ? "ESP32 Critical Alert" : "ESP8266 Critical Alert", text, "esp-critical");
+        return;
+      }
+
+      if (isEsp32 && el("esp32SignalNotif").checked && (text.includes('"type":"signal"') || text.includes('"type":"telemetry"'))) {
+        const now = Date.now();
+        if (now - lastSignalNotifAt < SIGNAL_NOTIF_COOLDOWN_MS) return;
+        lastSignalNotifAt = now;
+        try {
+          const d = JSON.parse(text.slice(text.indexOf("{")));
+          showDeviceNotification(
+            "ESP32 Signal Received",
+            `RSSI ${d.rssi ?? "--"} dBm from ${d.device || "esp32"}`,
+            "esp32-signal"
+          );
+        } catch (_) {
+          showDeviceNotification("ESP32 Signal Received", text, "esp32-signal");
+        }
       }
     }
 
@@ -530,7 +588,7 @@
 
       const endpoint = `https://formsubmit.co/ajax/${encodeURIComponent(email)}`;
       const body = {
-        _subject: `ESP8266 Alert (${reason}, ${items.length} events)`,
+        _subject: `ESP Alert (${reason}, ${items.length} events)`,
         _template: "table",
         device_client_id: el("clientId").value.trim(),
         broker_host: el("host").value.trim(),
@@ -614,15 +672,17 @@
       client.on("connect", () => {
         setConnected(true, `Connected (${cfg.clientId})`);
         logLine("MQTT connected");
-        client.subscribe(cfg.topicStatus, { qos: 1 }, (err) => {
+        const topics = [cfg.topicStatus, cfg.topicEsp32Status].filter(Boolean);
+        client.subscribe(topics, { qos: 1 }, (err) => {
           if (err) logLine(`Subscribe error: ${err.message}`);
-          else logLine(`Subscribed to ${cfg.topicStatus}`);
+          else logLine(`Subscribed to ${topics.join(", ")}`);
         });
       });
 
       client.on("message", (topic, message) => {
         const text = message.toString();
         logLine(`[RX ${topic}] ${text}`);
+        handleEspPopups(topic, text);
 
         if (text.startsWith("PONG:")) {
           const sent = Number(text.slice(5));
@@ -633,18 +693,17 @@
         }
 
         const parsed = trackClientFromPayload(text);
-        if (parsed && parsed.type === "telemetry") {
+        if (parsed && (parsed.type === "telemetry" || parsed.type === "signal")) {
           updateSignalUI(parsed);
           return;
         }
 
-        if (isCriticalAlert(text) || text.startsWith("FWD:")) {
-          showDeviceNotification("ESP8266 Alert", text);
-        }
-
-        const statusTopic = el("topicStatus").value.trim() || "iot/esp8266/status";
-        if (el("fsEnabled").checked && topic === statusTopic && isCriticalAlert(text)) {
-          pendingDigest.push(`[${new Date().toISOString()}] ${text}`);
+        const statusTopics = [
+          el("topicStatus").value.trim() || "iot/esp8266/status",
+          el("topicEsp32Status").value.trim() || "iot/esp32/status"
+        ];
+        if (el("fsEnabled").checked && statusTopics.includes(topic) && isCriticalAlert(text)) {
+          pendingDigest.push(`[${new Date().toISOString()}] [${topic}] ${text}`);
           if (pendingDigest.length > MAX_QUEUE) pendingDigest.shift();
           flushFormSubmit(text.includes('"status":"rebooting"') ? "reboot" : "offline", false);
         }
@@ -724,7 +783,7 @@
     el("pingBtn").addEventListener("click", () => publishText(`PING:${Date.now()}`, false));
 
     el("rebootBtn").addEventListener("click", () => {
-      if (!confirm("Reboot the ESP8266 now?")) return;
+      if (!confirm("Reboot the connected device now?")) return;
       publishText("REBOOT", false);
     });
 
@@ -745,7 +804,7 @@
       flushFormSubmit("test", true);
     });
 
-    ["fsEnabled", "fsCooldown", "fsMaxDay", "fsMaxMonth"].forEach((id) => {
+    ["fsEnabled", "esp32SignalNotif", "fsCooldown", "fsMaxDay", "fsMaxMonth"].forEach((id) => {
       el(id).addEventListener("change", () => {
         saveConfig();
         updateFsStatus("Saved");
