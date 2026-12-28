@@ -54,7 +54,8 @@
     }
     button.secondary { background: #475569; color: #fff; }
     button.danger { background: var(--err); color: #fff; }
-    .btn-row { display: flex; gap: 10px; margin-top: 10px; }
+    .btn-row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+    .btn-row button { flex: 1 1 150px; }
     .status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
     .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--err); }
     .dot.ok { background: var(--ok); }
@@ -81,7 +82,7 @@
         <span id="connText">Disconnected</span>
       </div>
       <div class="note">
-        Credentials stay in <code>localStorage</code> in this browser. For public repos, use a dedicated low-privilege MQTT user with ACL restricted to <code>iot/esp8266/#</code>.
+        Credentials stay in <code>localStorage</code> in this browser. Use an EMQX ACL restricted to <code>iot/esp8266/#</code>.
       </div>
     </div>
 
@@ -134,12 +135,13 @@
     </div>
 
     <div class="card">
-      <h2>Forward Text to ESP8266</h2>
+      <h2>Forward Text &amp; Controls</h2>
       <label for="payload">Message</label>
-      <textarea id="payload" rows="3" placeholder="Type text or PING to forward..."></textarea>
+      <textarea id="payload" rows="3" placeholder="Type text, PING, or REBOOT..."></textarea>
       <div class="btn-row">
         <button id="sendBtn" type="button">Publish Text</button>
         <button id="pingBtn" type="button" class="secondary">Send PING</button>
+        <button id="rebootBtn" type="button" class="danger">Reboot ESP8266</button>
       </div>
     </div>
 
@@ -222,26 +224,18 @@
         logLine(`[RX ${topic}] ${message.toString()}`);
       });
 
-      client.on("reconnect", () => {
-        setConnected(false, "Reconnecting...");
-      });
-
-      client.on("error", (err) => {
-        logLine(`[ERR] ${err.message || err}`);
-      });
-
-      client.on("close", () => {
-        setConnected(false, "Disconnected");
-      });
+      client.on("reconnect", () => setConnected(false, "Reconnecting..."));
+      client.on("error", (err) => logLine(`[ERR] ${err.message || err}`));
+      client.on("close", () => setConnected(false, "Disconnected"));
     }
 
-    function publishText(msg) {
+    function publishText(msg, retain = false) {
       const topic = el("topicFwd").value.trim() || "iot/esp8266/forward";
       if (!client || !client.connected) {
         logLine("[WARN] Not connected to MQTT broker");
         return;
       }
-      client.publish(topic, msg, { qos: 1, retain: false }, (err) => {
+      client.publish(topic, msg, { qos: 1, retain }, (err) => {
         if (err) logLine(`[TX ERR] ${err.message}`);
         else logLine(`[TX ${topic}] ${msg}`);
       });
@@ -260,11 +254,17 @@
     el("sendBtn").addEventListener("click", () => {
       const msg = el("payload").value;
       if (!msg.trim()) return;
-      publishText(msg);
+      publishText(msg, false);
       el("payload").value = "";
     });
 
-    el("pingBtn").addEventListener("click", () => publishText("PING"));
+    el("pingBtn").addEventListener("click", () => publishText("PING", false));
+
+    el("rebootBtn").addEventListener("click", () => {
+      if (!confirm("Reboot the ESP8266 now?")) return;
+      publishText("REBOOT", false);
+    });
+
     el("clearBtn").addEventListener("click", () => { el("log").textContent = ""; });
 
     loadConfig();
