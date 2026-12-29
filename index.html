@@ -371,11 +371,12 @@
 
   <script>
     const BROKER_WSS = "wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt";
-    const STORAGE_KEY = "netprobe_fluid_v4";
+    const STORAGE_KEY = "netprobe_fluid_v5";
     let client = null;
     let history = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     let points = [];
     let rafId = null;
+    let fpsSmoothed = 0;
 
     const el = (id) => document.getElementById(id);
     const canvas = el("chart");
@@ -392,8 +393,6 @@
       rssi: -65,
       targetRssi: -65,
       lastFrame: performance.now(),
-      fpsFrames: 0,
-      fpsAccum: 0,
       pulsePhase: 0
     };
 
@@ -586,20 +585,16 @@
         return;
       }
 
-      const dt = Math.min(0.05, (now - animState.lastFrame) / 1000);
+      const rawDeltaMs = Math.max(0.001, now - animState.lastFrame);
+      const dt = rawDeltaMs / 1000;
       animState.lastFrame = now;
       animState.pulsePhase += dt * 4.2;
 
-      animState.fpsFrames++;
-      animState.fpsAccum += dt;
-      if (animState.fpsAccum >= 0.5) {
-        const fps = Math.round(animState.fpsFrames / animState.fpsAccum);
-        el("fpsBadge").textContent = `${fps} FPS`;
-        animState.fpsFrames = 0;
-        animState.fpsAccum = 0;
-      }
+      const instFps = 1000 / rawDeltaMs;
+      fpsSmoothed = fpsSmoothed ? fpsSmoothed * 0.9 + instFps * 0.1 : instFps;
+      el("fpsBadge").textContent = `${Math.round(fpsSmoothed)} FPS`;
 
-      const k = dt * 9;
+      const k = Math.min(1, dt * 9);
       animState.rtt = lerp(animState.rtt, animState.targetRtt, k);
       animState.rate = lerp(animState.rate, animState.targetRate, k);
       animState.rssi = lerp(animState.rssi, animState.targetRssi, k);
