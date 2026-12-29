@@ -123,7 +123,7 @@
 
     <section class="glass">
       <div class="row" style="margin-bottom:0.5rem;">
-        <strong>Connected Wi-Fi &amp; DNS</strong>
+        <strong>Connected Wi-Fi &amp; NAPT Diagnostics</strong>
         <div class="row">
           <span id="naptBadge" class="tag tag-err">NAPT: OFF</span>
           <span id="wifiCh" class="tag tag-ok">CH --</span>
@@ -131,10 +131,11 @@
       </div>
       <div class="wifi-grid">
         <div><span style="color:var(--muted)">SSID:</span> <strong id="wifiSsid">--</strong></div>
-        <div><span style="color:var(--muted)">IP:</span> <strong id="wifiIp">--</strong></div>
+        <div><span style="color:var(--muted)">STA IP:</span> <strong id="wifiIp">--</strong></div>
+        <div><span style="color:var(--muted)">AP IP:</span> <strong id="wifiApIp">--</strong></div>
         <div><span style="color:var(--muted)">Gateway:</span> <strong id="wifiGw">--</strong></div>
         <div><span style="color:var(--muted)">DNS:</span> <strong id="wifiDns">--</strong></div>
-        <div><span style="color:var(--muted)">DNS Mode:</span> <strong id="wifiDnsMode">AUTO</strong></div>
+        <div><span style="color:var(--muted)">NAPT Codes:</span> <strong id="naptCodes">--</strong></div>
         <div><span style="color:var(--muted)">Heap:</span> <strong id="wifiHeap">--</strong></div>
       </div>
     </section>
@@ -234,11 +235,14 @@
       if (!w) return;
       el("wifiSsid").textContent = w.ssid || "--";
       el("wifiIp").textContent = w.ip || "--";
+      el("wifiApIp").textContent = w.ap_ip || "192.168.4.1";
       el("wifiGw").textContent = w.gw || "--";
-      el("wifiDns").textContent = w.dns || "--";
-      el("wifiDnsMode").textContent = w.dns_mode || "AUTO";
+      el("wifiDns").textContent = w.dns ? `${w.dns} (${w.dns_mode || "AUTO"})` : "--";
       el("wifiCh").textContent = w.ch ? `CH ${w.ch}` : "CH --";
       if (typeof w.heap === "number") el("wifiHeap").textContent = `${Math.round(w.heap / 1024)} KB`;
+      if (typeof w.napt_init === "number" && typeof w.napt_en === "number") {
+        el("naptCodes").textContent = `init=${w.napt_init} en=${w.napt_en}`;
+      }
       if (typeof w.napt === "boolean") {
         el("naptBadge").textContent = w.napt ? "NAPT: ON" : "NAPT: OFF";
         el("naptBadge").className = "tag " + (w.napt ? "tag-ok" : "tag-err");
@@ -320,6 +324,9 @@
           d.ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
           history = [...history.slice(-59), d];
           if (d.wifi) renderWifi(d.wifi);
+          if (typeof d.napt_init === "number" && typeof d.napt_en === "number") {
+            el("naptCodes").textContent = `init=${d.napt_init} en=${d.napt_en}`;
+          }
           if (typeof d.uptime_s === "number") { baseUptimeS = d.uptime_s; baseUptimeAtMs = Date.now(); }
           el("valRtt").textContent = d.ok ? `${d.rtt_ms} ms` : "TIMEOUT";
           el("valTarget").textContent = `Target: ${d.target}`;
@@ -327,8 +334,6 @@
           el("valTotalBytes").textContent = `Total est: ${d.total_wire_bytes ?? 0} B`;
           el("valRssi").textContent = `${d.rssi} dBm`;
           el("valCount").textContent = `Count: ${d.ping_count ?? 2} · ${d.ping_bytes ?? 32}B cfg`;
-          el("wifiDns").textContent = d.dns || "--";
-          el("wifiDnsMode").textContent = d.dns_mode || "AUTO";
           el("logList").innerHTML = [...history].reverse().slice(0, 8).map(h =>
             `<div class="log-item"><span><span class="tag ${h.ok ? 'tag-ok' : 'tag-err'}">${h.ok ? 'OK' : 'DROP'}</span> ${h.target}</span><span>${h.ok ? h.rtt_ms + ' ms' : 'Timeout'} · ${h.est_wire_bytes ?? 0} B · ${h.ts}</span></div>`
           ).join("");
