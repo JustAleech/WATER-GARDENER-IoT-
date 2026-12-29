@@ -214,7 +214,7 @@
     }
     .flash { animation: packetFlash 0.65s ease-out; }
 
-    .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; }
+    .chart-header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.85rem; }
     .chart-title { font-size: 0.95rem; font-weight: 600; }
     .chart-wrap { position: relative; width: 100%; height: 260px; }
     canvas { width: 100%; height: 100%; display: block; border-radius: 12px; }
@@ -268,7 +268,7 @@
     <header class="glass">
       <div class="brand">
         <h1>ESP8266 NetProbe</h1>
-        <p>Real-time ICMP latency, Wi-Fi info, AP clients & controls via EMQX Serverless</p>
+        <p>Real-time ICMP latency, Wi-Fi info, AP clients &amp; controls via EMQX Serverless</p>
       </div>
       <div id="statusBadge" class="status-pill offline">
         <span class="dot"></span>
@@ -288,7 +288,7 @@
       <div class="cmd-group">
         <button class="secondary" onclick="sendCmd('RELAY:ON')">Relay ON</button>
         <button class="secondary" onclick="sendCmd('RELAY:OFF')">Relay OFF</button>
-        <span class="tag tag-ok" id="relayBadge">RELAY: OFF</span>
+        <span class="tag tag-err" id="relayBadge">RELAY: OFF</span>
       </div>
       <div class="cmd-group">
         <input id="intervalInput" type="number" min="5" max="3600" value="15" style="width:92px;padding:.45rem .6rem;" />
@@ -335,7 +335,10 @@
     <section class="glass">
       <div class="chart-header">
         <div class="chart-title">Latency Trend (Last 60 Probes)</div>
-        <button id="clearBtn" class="secondary" style="padding: 0.35rem 0.7rem; font-size: 0.75rem;">Clear History</button>
+        <div class="cmd-group">
+          <span class="tag tag-ok" id="fpsBadge">-- FPS</span>
+          <button id="clearBtn" class="secondary" style="padding: 0.35rem 0.7rem; font-size: 0.75rem;">Clear History</button>
+        </div>
       </div>
       <div class="chart-wrap">
         <canvas id="chart"></canvas>
@@ -368,15 +371,31 @@
 
   <script>
     const BROKER_WSS = "wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt";
-    const STORAGE_KEY = "netprobe_fluid_v3";
+    const STORAGE_KEY = "netprobe_fluid_v4";
     let client = null;
     let history = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     let points = [];
+    let rafId = null;
 
     const el = (id) => document.getElementById(id);
     const canvas = el("chart");
     const ctx = canvas.getContext("2d");
     const tooltip = el("tooltip");
+
+    const lerp = (a, b, t) => a + (b - a) * (1 - Math.exp(-t));
+
+    const animState = {
+      rtt: 0,
+      targetRtt: 0,
+      rate: 0,
+      targetRate: 0,
+      rssi: -65,
+      targetRssi: -65,
+      lastFrame: performance.now(),
+      fpsFrames: 0,
+      fpsAccum: 0,
+      pulsePhase: 0
+    };
 
     function formatUptime(sec) {
       if (sec == null) return "--";
@@ -426,23 +445,30 @@
       `).join("");
     }
 
-    function updateKPIs() {
-      if (!history.length) return;
+    function syncTargetsFromHistory() {
+      if (!history.length) {
+        animState.targetRtt = 0;
+        animState.targetRate = 0;
+        el("valRtt").textContent = "-- ms";
+        el("valRate").textContent = "--%";
+        el("valRssi").textContent = "-- dBm";
+        el("valTarget").textContent = "Target: --";
+        el("valSamples").textContent = "0 samples";
+        el("valSignalLabel").textContent = "No data";
+        el("valUptime").textContent = "--";
+        return;
+      }
       const latest = history[history.length - 1];
       const okCount = history.filter(h => h.ok).length;
-      const rate = Math.round((okCount / history.length) * 100);
 
-      el("valRtt").textContent = latest.ok ? `${latest.rtt_ms} ms` : "TIMEOUT";
-      el("valRtt").style.color = latest.ok ? "var(--accent)" : "var(--err)";
+      animState.targetRtt = latest.ok ? latest.rtt_ms : 0;
+      animState.targetRate = (okCount / history.length) * 100;
+      animState.targetRssi = latest.rssi ?? -65;
+
       el("valTarget").textContent = `Target: ${latest.target || "1.1.1.1"}`;
-
-      el("valRate").textContent = `${rate}%`;
-      el("valRate").style.color = rate >= 95 ? "var(--ok)" : rate >= 80 ? "var(--warn)" : "var(--err)";
       el("valSamples").textContent = `${history.length} samples`;
-
-      el("valRssi").textContent = `${latest.rssi} dBm`;
-      el("valSignalLabel").textContent = signalQuality(latest.rssi);
       el("valUptime").textContent = formatUptime(latest.uptime_s);
+      el("valSignalLabel").textContent = signalQuality(latest.rssi ?? -65);
     }
 
     function renderLogs() {
@@ -466,21 +492,25 @@
       `).join("");
     }
 
-    function drawChart() {
+    function drawFluidChart() {
       const dpr = window.devicePixelRatio || 1;
       const rect = canvas.getBoundingClientRect();
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
+      const targetW = Math.max(1, Math.round(rect.width * dpr));
+      const targetH = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const w = rect.width, h = rect.height;
-      const padL = 42, padR = 16, padT = 18, padB = 26;
+      const padL = 44, padR = 18, padT = 18, padB = 26;
       ctx.clearRect(0, 0, w, h);
+
+      const maxRtt = Math.max(80, ...history.map(x => x.ok ? x.rtt_ms : 0)) * 1.15;
 
       ctx.strokeStyle = "rgba(148, 163, 184, 0.1)";
       ctx.lineWidth = 1;
-      const maxRtt = Math.max(80, ...history.map(x => x.ok ? x.rtt_ms : 0)) * 1.15;
-
       for (let i = 0; i <= 4; i++) {
         const y = padT + ((h - padT - padB) * i) / 4;
         ctx.beginPath();
@@ -493,19 +523,22 @@
         ctx.fillText(Math.round(maxRtt - (maxRtt * i) / 4) + "ms", 4, y + 4);
       }
 
-      if (history.length === 0) return;
+      if (!history.length) {
+        points = [];
+        return;
+      }
 
       points = history.map((item, idx) => {
         const x = history.length === 1
           ? padL + (w - padL - padR) / 2
-          : padL + (idx / (history.length - 1)) * (w - padL - padR);
+          : padL + (idx / Math.max(1, history.length - 1)) * (w - padL - padR);
         const val = item.ok ? item.rtt_ms : maxRtt;
         const y = padT + (1 - val / maxRtt) * (h - padT - padB);
         return { x, y, item };
       });
 
       const grad = ctx.createLinearGradient(0, padT, 0, h - padB);
-      grad.addColorStop(0, "rgba(56, 189, 248, 0.35)");
+      grad.addColorStop(0, "rgba(56, 189, 248, 0.38)");
       grad.addColorStop(1, "rgba(56, 189, 248, 0.0)");
 
       ctx.beginPath();
@@ -535,13 +568,60 @@
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      points.forEach((p) => {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.item.ok ? 3.2 : 4.5, 0, Math.PI * 2);
-        ctx.fillStyle = p.item.ok ? "#38bdf8" : "#fb7185";
-        ctx.fill();
-      });
+      const pulseRadius = 5 + Math.sin(animState.pulsePhase) * 2.2;
+      ctx.beginPath();
+      ctx.arc(last.x, last.y, pulseRadius + 4, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(last.x, last.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = last.item.ok ? "#38bdf8" : "#fb7185";
+      ctx.fill();
     }
+
+    function renderFluidFrame(now) {
+      if (document.hidden) {
+        rafId = null;
+        return;
+      }
+
+      const dt = Math.min(0.05, (now - animState.lastFrame) / 1000);
+      animState.lastFrame = now;
+      animState.pulsePhase += dt * 4.2;
+
+      animState.fpsFrames++;
+      animState.fpsAccum += dt;
+      if (animState.fpsAccum >= 0.5) {
+        const fps = Math.round(animState.fpsFrames / animState.fpsAccum);
+        el("fpsBadge").textContent = `${fps} FPS`;
+        animState.fpsFrames = 0;
+        animState.fpsAccum = 0;
+      }
+
+      const k = dt * 9;
+      animState.rtt = lerp(animState.rtt, animState.targetRtt, k);
+      animState.rate = lerp(animState.rate, animState.targetRate, k);
+      animState.rssi = lerp(animState.rssi, animState.targetRssi, k);
+
+      if (history.length) {
+        const latest = history[history.length - 1];
+        el("valRtt").textContent = latest.ok ? `${animState.rtt.toFixed(1)} ms` : "TIMEOUT";
+        el("valRtt").style.color = latest.ok ? "var(--accent)" : "var(--err)";
+        el("valRate").textContent = `${Math.round(animState.rate)}%`;
+        el("valRssi").textContent = `${Math.round(animState.rssi)} dBm`;
+      }
+
+      drawFluidChart();
+      rafId = requestAnimationFrame(renderFluidFrame);
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && !rafId) {
+        animState.lastFrame = performance.now();
+        rafId = requestAnimationFrame(renderFluidFrame);
+      }
+    });
 
     canvas.addEventListener("mousemove", (e) => {
       if (!points.length) return;
@@ -616,9 +696,8 @@
           if (typeof data.relay === "boolean") renderRelay(data.relay);
           if (typeof data.interval_s === "number") el("intervalInput").value = data.interval_s;
 
-          updateKPIs();
+          syncTargetsFromHistory();
           renderLogs();
-          drawChart();
 
           const card = el("cardRtt");
           card.classList.remove("flash");
@@ -633,15 +712,15 @@
     el("clearBtn").onclick = () => {
       history = [];
       localStorage.removeItem(STORAGE_KEY);
-      updateKPIs();
+      syncTargetsFromHistory();
       renderLogs();
-      drawChart();
+      drawFluidChart();
     };
 
-    window.addEventListener("resize", drawChart);
-    updateKPIs();
+    window.addEventListener("resize", drawFluidChart);
+    syncTargetsFromHistory();
     renderLogs();
-    drawChart();
+    rafId = requestAnimationFrame(renderFluidFrame);
   </script>
 </body>
 </html>
