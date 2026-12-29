@@ -268,7 +268,7 @@
     <header class="glass">
       <div class="brand">
         <h1>ESP8266 NetProbe</h1>
-        <p>1s heartbeat, ICMP latency, Wi-Fi info, AP clients &amp; controls via EMQX Serverless</p>
+        <p>Low-TPS ICMP latency, Wi-Fi info, AP clients &amp; controls via EMQX Serverless</p>
       </div>
       <div id="statusBadge" class="status-pill offline">
         <span class="dot"></span>
@@ -371,13 +371,16 @@
 
   <script>
     const BROKER_WSS = "wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt";
-    const STORAGE_KEY = "netprobe_fluid_v6";
+    const STORAGE_KEY = "netprobe_fluid_v7";
     let client = null;
     let history = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     let points = [];
     let rafId = null;
     let fpsSmoothed = 0;
-    let lastHbAt = 0;
+
+    let baseUptimeS = null;
+    let baseUptimeAtMs = 0;
+    let lastTelemetryAt = 0;
 
     const el = (id) => document.getElementById(id);
     const canvas = el("chart");
@@ -410,6 +413,16 @@
       if (rssi >= -67) return "Good";
       if (rssi >= -78) return "Fair";
       return "Weak";
+    }
+
+    function markTelemetry(uptimeS) {
+      lastTelemetryAt = Date.now();
+      if (typeof uptimeS === "number") {
+        baseUptimeS = uptimeS;
+        baseUptimeAtMs = lastTelemetryAt;
+        el("valUptime").textContent = formatUptime(uptimeS);
+      }
+      el("valLoopAge").textContent = "Last MQTT packet: 0s ago (local tick)";
     }
 
     function renderWifi(w) {
@@ -467,8 +480,12 @@
 
       el("valTarget").textContent = `Target: ${latest.target || "1.1.1.1"}`;
       el("valSamples").textContent = `${history.length} samples`;
-      el("valUptime").textContent = formatUptime(latest.uptime_s);
       el("valSignalLabel").textContent = signalQuality(latest.rssi ?? -65);
+      if (typeof latest.uptime_s === "number") {
+        baseUptimeS = latest.uptime_s;
+        baseUptimeAtMs = Date.now();
+        el("valUptime").textContent = formatUptime(latest.uptime_s);
+      }
     }
 
     function renderLogs() {
@@ -613,11 +630,16 @@
     }
 
     setInterval(() => {
-      if (!lastHbAt) return;
-      const ageS = Math.floor((Date.now() - lastHbAt) / 1000);
-      if (ageS > 4) {
-        el("valLoopAge").textContent = `Loop: stale (${ageS}s ago)`;
+      if (!lastTelemetryAt) return;
+      const nowMs = Date.now();
+      const ageS = Math.floor((nowMs - lastTelemetryAt) / 1000);
+      if (baseUptimeS !== null) {
+        const estUp = baseUptimeS + Math.floor((nowMs - baseUptimeAtMs) / 1000);
+        el("valUptime").textContent = formatUptime(estUp);
       }
+      el("valLoopAge").textContent = ageS > 45
+        ? `Telemetry: stale (${ageS}s ago)`
+        : `Last MQTT packet: ${ageS}s ago (local tick)`;
     }, 1000);
 
     document.addEventListener("visibilitychange", () => {
@@ -669,10 +691,10 @@
         el("connectBtn").textContent = "Connected";
         client.subscribe([
           `netprobe/${nodeId}/status`,
-          `netprobe/${nodeId}/hb`,
           `netprobe/${nodeId}/ping`,
           `netprobe/${nodeId}/wifi`,
-          `netprobe/${nodeId}/clients`
+          `netprobe/${nodeId}/clients`,
+          `netprobe/${nodeId}/relay`
         ]);
       });
 
@@ -686,20 +708,15 @@
           const online = text === "online";
           el("statusText").textContent = text;
           el("statusBadge").className = "status-pill " + (online ? "online" : "offline");
-        } else if (topic.endsWith("/hb")) {
-          const hb = JSON.parse(text);
-          lastHbAt = Date.now();
-          if (typeof hb.uptime_s === "number") el("valUptime").textContent = formatUptime(hb.uptime_s);
-          if (typeof hb.rssi === "number") {
-            animState.targetRssi = hb.rssi;
-            el("valSignalLabel").textContent = signalQuality(hb.rssi);
-          }
-          if (typeof hb.relay === "boolean") renderRelay(hb.relay);
-          el("valLoopAge").textContent = `Loop: 1s tick · heap ${Math.round((hb.heap || 0) / 1024)}KB`;
+        } else if (topic.endsWith("/relay")) {
+          renderRelay(text === "ON");
+          markTelemetry();
         } else if (topic.endsWith("/wifi")) {
           renderWifi(JSON.parse(text));
+          markTelemetry();
         } else if (topic.endsWith("/clients")) {
           renderClients(JSON.parse(text));
+          markTelemetry();
         } else if (topic.endsWith("/ping")) {
           const data = JSON.parse(text);
           data.ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -712,6 +729,7 @@
           if (typeof data.interval_s === "number") el("intervalInput").value = data.interval_s;
 
           syncTargetsFromHistory();
+          markTelemetry(data.uptime_s);
           renderLogs();
 
           const card = el("cardRtt");
@@ -727,6 +745,9 @@
     el("clearBtn").onclick = () => {
       history = [];
       localStorage.removeItem(STORAGE_KEY);
+      baseUptimeS = null;
+      lastTelemetryAt = 0;
+      el("valLoopAge").textContent = "Loop: waiting";
       syncTargetsFromHistory();
       renderLogs();
       drawFluidChart();
