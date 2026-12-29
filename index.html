@@ -268,7 +268,7 @@
     <header class="glass">
       <div class="brand">
         <h1>ESP8266 NetProbe</h1>
-        <p>Real-time ICMP latency, Wi-Fi info, AP clients &amp; controls via EMQX Serverless</p>
+        <p>1s heartbeat, ICMP latency, Wi-Fi info, AP clients &amp; controls via EMQX Serverless</p>
       </div>
       <div id="statusBadge" class="status-pill offline">
         <span class="dot"></span>
@@ -328,7 +328,7 @@
       <div class="glass kpi">
         <div class="kpi-label">Node Uptime</div>
         <div class="kpi-value" id="valUptime">--</div>
-        <div class="kpi-sub">Continuous runtime</div>
+        <div class="kpi-sub" id="valLoopAge">Loop: waiting</div>
       </div>
     </section>
 
@@ -371,12 +371,13 @@
 
   <script>
     const BROKER_WSS = "wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt";
-    const STORAGE_KEY = "netprobe_fluid_v5";
+    const STORAGE_KEY = "netprobe_fluid_v6";
     let client = null;
     let history = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     let points = [];
     let rafId = null;
     let fpsSmoothed = 0;
+    let lastHbAt = 0;
 
     const el = (id) => document.getElementById(id);
     const canvas = el("chart");
@@ -611,6 +612,14 @@
       rafId = requestAnimationFrame(renderFluidFrame);
     }
 
+    setInterval(() => {
+      if (!lastHbAt) return;
+      const ageS = Math.floor((Date.now() - lastHbAt) / 1000);
+      if (ageS > 4) {
+        el("valLoopAge").textContent = `Loop: stale (${ageS}s ago)`;
+      }
+    }, 1000);
+
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && !rafId) {
         animState.lastFrame = performance.now();
@@ -660,6 +669,7 @@
         el("connectBtn").textContent = "Connected";
         client.subscribe([
           `netprobe/${nodeId}/status`,
+          `netprobe/${nodeId}/hb`,
           `netprobe/${nodeId}/ping`,
           `netprobe/${nodeId}/wifi`,
           `netprobe/${nodeId}/clients`
@@ -676,6 +686,16 @@
           const online = text === "online";
           el("statusText").textContent = text;
           el("statusBadge").className = "status-pill " + (online ? "online" : "offline");
+        } else if (topic.endsWith("/hb")) {
+          const hb = JSON.parse(text);
+          lastHbAt = Date.now();
+          if (typeof hb.uptime_s === "number") el("valUptime").textContent = formatUptime(hb.uptime_s);
+          if (typeof hb.rssi === "number") {
+            animState.targetRssi = hb.rssi;
+            el("valSignalLabel").textContent = signalQuality(hb.rssi);
+          }
+          if (typeof hb.relay === "boolean") renderRelay(hb.relay);
+          el("valLoopAge").textContent = `Loop: 1s tick · heap ${Math.round((hb.heap || 0) / 1024)}KB`;
         } else if (topic.endsWith("/wifi")) {
           renderWifi(JSON.parse(text));
         } else if (topic.endsWith("/clients")) {
