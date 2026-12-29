@@ -13,7 +13,6 @@
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #38bdf8;
-      --accent-2: #818cf8;
       --ok: #34d399;
       --err: #fb7185;
       --warn: #fbbf24;
@@ -33,7 +32,6 @@
       padding: 2rem 1rem 4rem;
     }
 
-    /* Animated Ambient Aurora Background */
     .aurora {
       position: fixed;
       inset: -20%;
@@ -70,7 +68,6 @@
       to   { opacity: 1; transform: translateY(0); }
     }
 
-    /* Glass Card */
     .glass {
       background: var(--card);
       backdrop-filter: blur(18px);
@@ -81,11 +78,8 @@
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
       transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease;
     }
-    .glass:hover {
-      border-color: rgba(56, 189, 248, 0.28);
-    }
+    .glass:hover { border-color: rgba(56, 189, 248, 0.28); }
 
-    /* Header */
     header {
       display: flex;
       justify-content: space-between;
@@ -102,13 +96,8 @@
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-    .brand p {
-      margin: 0.2rem 0 0;
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
+    .brand p { margin: 0.2rem 0 0; font-size: 0.85rem; color: var(--muted); }
 
-    /* Live Pulsing Status Pill */
     .status-pill {
       display: inline-flex;
       align-items: center;
@@ -123,13 +112,7 @@
       background: rgba(15, 23, 42, 0.7);
       transition: all 0.35s ease;
     }
-    .dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: var(--err);
-      position: relative;
-    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--err); position: relative; }
     .status-pill.online { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); }
     .status-pill.online .dot { background: var(--ok); }
     .status-pill.online .dot::after {
@@ -147,12 +130,20 @@
       100% { transform: scale(2.1); opacity: 0; }
     }
 
-    /* Controls */
     .controls {
       display: grid;
       grid-template-columns: 1.2fr 1fr 1fr auto auto;
       gap: 0.65rem;
     }
+    .cmd-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .cmd-group { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+
     @media (max-width: 780px) {
       .controls { grid-template-columns: 1fr 1fr; }
       .controls button { width: 100%; }
@@ -187,7 +178,7 @@
       transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s, filter 0.2s;
       white-space: nowrap;
     }
-    button:hover { transform: translateY(-2px); filter: brightness(1.08); box-shadow: 0 12px 24px rgba(56, 189, 248, 0.32); }
+    button:hover { transform: translateY(-2px); filter: brightness(1.08); }
     button:active { transform: scale(0.96); }
     button.secondary {
       background: rgba(30, 41, 59, 0.85);
@@ -196,7 +187,13 @@
     }
     button.secondary:hover { background: rgba(51, 65, 85, 0.9); }
 
-    /* KPI Grid */
+    .wifi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 0.65rem;
+      font-size: 0.85rem;
+    }
+
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -205,49 +202,23 @@
     @media (max-width: 700px) {
       .kpi-grid { grid-template-columns: repeat(2, 1fr); }
     }
-    .kpi {
-      padding: 1.1rem 1.2rem;
-    }
+    .kpi { padding: 1.1rem 1.2rem; }
     .kpi:hover { transform: translateY(-3px); }
-    .kpi-label {
-      font-size: 0.76rem;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-    }
-    .kpi-value {
-      margin-top: 0.45rem;
-      font-size: 1.65rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      font-variant-numeric: tabular-nums;
-      transition: color 0.3s ease;
-    }
-    .kpi-sub {
-      margin-top: 0.2rem;
-      font-size: 0.78rem;
-      color: var(--muted);
-    }
+    .kpi-label { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .kpi-value { margin-top: 0.45rem; font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .kpi-sub { margin-top: 0.2rem; font-size: 0.78rem; color: var(--muted); }
 
-    /* Flash animation on incoming MQTT packet */
     @keyframes packetFlash {
       0%   { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45); }
       100% { box-shadow: 0 0 0 14px rgba(56, 189, 248, 0); }
     }
     .flash { animation: packetFlash 0.65s ease-out; }
 
-    /* Chart Container */
-    .chart-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 0.85rem;
-    }
+    .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; }
     .chart-title { font-size: 0.95rem; font-weight: 600; }
     .chart-wrap { position: relative; width: 100%; height: 260px; }
     canvas { width: 100%; height: 100%; display: block; border-radius: 12px; }
 
-    /* Tooltip */
     .tooltip {
       position: absolute;
       pointer-events: none;
@@ -264,15 +235,7 @@
       backdrop-filter: blur(8px);
     }
 
-    /* Log Feed */
-    .log-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.45rem;
-      max-height: 185px;
-      overflow-y: auto;
-      padding-right: 0.25rem;
-    }
+    .log-list { display: flex; flex-direction: column; gap: 0.45rem; max-height: 185px; overflow-y: auto; padding-right: 0.25rem; }
     .log-item {
       display: flex;
       justify-content: space-between;
@@ -289,12 +252,7 @@
       from { opacity: 0; transform: translateX(-12px); }
       to   { opacity: 1; transform: translateX(0); }
     }
-    .tag {
-      padding: 0.15rem 0.5rem;
-      border-radius: 6px;
-      font-size: 0.72rem;
-      font-weight: 600;
-    }
+    .tag { padding: 0.15rem 0.5rem; border-radius: 6px; font-size: 0.72rem; font-weight: 600; }
     .tag-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
     .tag-err { background: rgba(251, 113, 133, 0.16); color: var(--err); }
   </style>
@@ -310,7 +268,7 @@
     <header class="glass">
       <div class="brand">
         <h1>ESP8266 NetProbe</h1>
-        <p>Real-time ICMP latency & reachability via EMQX Serverless</p>
+        <p>Real-time ICMP latency, Wi-Fi info, AP clients & controls via EMQX Serverless</p>
       </div>
       <div id="statusBadge" class="status-pill offline">
         <span class="dot"></span>
@@ -324,6 +282,31 @@
       <input id="pass" type="password" placeholder="MQTT Password" />
       <button id="connectBtn">Connect</button>
       <button id="pingBtn" class="secondary">PING NOW</button>
+    </section>
+
+    <section class="glass cmd-bar">
+      <div class="cmd-group">
+        <button class="secondary" onclick="sendCmd('RELAY:ON')">Relay ON</button>
+        <button class="secondary" onclick="sendCmd('RELAY:OFF')">Relay OFF</button>
+        <span class="tag tag-ok" id="relayBadge">RELAY: OFF</span>
+      </div>
+      <div class="cmd-group">
+        <input id="intervalInput" type="number" min="5" max="3600" value="15" style="width:92px;padding:.45rem .6rem;" />
+        <button class="secondary" onclick="sendCmd('INTERVAL:' + (Number(el('intervalInput').value) || 15))">Set Interval (s)</button>
+      </div>
+    </section>
+
+    <section class="glass" id="wifiCard">
+      <div class="chart-header" style="margin-bottom:0.5rem;">
+        <div class="chart-title">Connected Wi-Fi</div>
+        <span class="tag tag-ok" id="wifiCh">CH --</span>
+      </div>
+      <div class="wifi-grid">
+        <div><span style="color:var(--muted)">SSID:</span> <strong id="wifiSsid">--</strong></div>
+        <div><span style="color:var(--muted)">Local IP:</span> <strong id="wifiIp">--</strong></div>
+        <div><span style="color:var(--muted)">Gateway:</span> <strong id="wifiGw">--</strong></div>
+        <div><span style="color:var(--muted)">MAC:</span> <strong id="wifiMac">--</strong></div>
+      </div>
     </section>
 
     <section class="kpi-grid">
@@ -360,6 +343,19 @@
       </div>
     </section>
 
+    <section class="glass" id="clientsCard">
+      <div class="chart-header" style="margin-bottom:0.5rem;">
+        <div class="chart-title">Connected Clients (ESP8266 AP Only)</div>
+        <span class="tag tag-ok" id="clientCount">0 clients</span>
+      </div>
+      <div id="clientList" class="log-list" style="max-height:130px;">
+        <div class="log-item" style="color:var(--muted);justify-content:center;">No AP clients reported</div>
+      </div>
+      <p style="margin:0.65rem 0 0;font-size:0.78rem;color:var(--muted);">
+        Internet activity / URL history is intentionally not shown: ESP8266 cannot inspect HTTPS/DoH traffic or read other devices' browser histories.
+      </p>
+    </section>
+
     <section class="glass">
       <div class="chart-header" style="margin-bottom: 0.65rem;">
         <div class="chart-title">Recent Probe Log</div>
@@ -372,7 +368,7 @@
 
   <script>
     const BROKER_WSS = "wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt";
-    const STORAGE_KEY = "netprobe_fluid_v2";
+    const STORAGE_KEY = "netprobe_fluid_v3";
     let client = null;
     let history = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     let points = [];
@@ -395,6 +391,39 @@
       if (rssi >= -67) return "Good";
       if (rssi >= -78) return "Fair";
       return "Weak";
+    }
+
+    function renderWifi(w) {
+      if (!w) return;
+      el("wifiSsid").textContent = w.ssid || "--";
+      el("wifiIp").textContent = w.ip || "--";
+      el("wifiGw").textContent = w.gw || "--";
+      el("wifiMac").textContent = w.mac || "--";
+      el("wifiCh").textContent = w.ch ? `CH ${w.ch}` : "CH --";
+    }
+
+    function renderRelay(isOn) {
+      const badge = el("relayBadge");
+      badge.textContent = isOn ? "RELAY: ON" : "RELAY: OFF";
+      badge.className = "tag " + (isOn ? "tag-ok" : "tag-err");
+    }
+
+    function renderClients(payload) {
+      const list = el("clientList");
+      const clients = Array.isArray(payload.ap_clients) ? payload.ap_clients : [];
+      el("clientCount").textContent = `${clients.length} ${clients.length === 1 ? "client" : "clients"}`;
+
+      if (!clients.length) {
+        list.innerHTML = `<div class="log-item" style="color:var(--muted);justify-content:center;">No AP clients reported</div>`;
+        return;
+      }
+
+      list.innerHTML = clients.map(c => `
+        <div class="log-item">
+          <strong>${c.mac || "--"}</strong>
+          <span style="color:var(--muted);">${c.ip || "0.0.0.0"}</span>
+        </div>
+      `).join("");
     }
 
     function updateKPIs() {
@@ -448,7 +477,6 @@
       const padL = 42, padR = 16, padT = 18, padB = 26;
       ctx.clearRect(0, 0, w, h);
 
-      // Subtle Grid Lines
       ctx.strokeStyle = "rgba(148, 163, 184, 0.1)";
       ctx.lineWidth = 1;
       const maxRtt = Math.max(80, ...history.map(x => x.ok ? x.rtt_ms : 0)) * 1.15;
@@ -476,7 +504,6 @@
         return { x, y, item };
       });
 
-      // Area Gradient
       const grad = ctx.createLinearGradient(0, padT, 0, h - padB);
       grad.addColorStop(0, "rgba(56, 189, 248, 0.35)");
       grad.addColorStop(1, "rgba(56, 189, 248, 0.0)");
@@ -496,7 +523,6 @@
       ctx.fillStyle = grad;
       ctx.fill();
 
-      // Smooth Line
       ctx.beginPath();
       ctx.moveTo(points[0].x, points[0].y);
       for (let i = 0; i < points.length - 1; i++) {
@@ -509,7 +535,6 @@
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      // Data Dots
       points.forEach((p) => {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.item.ok ? 3.2 : 4.5, 0, Math.PI * 2);
@@ -518,7 +543,6 @@
       });
     }
 
-    // Hover Tooltip
     canvas.addEventListener("mousemove", (e) => {
       if (!points.length) return;
       const rect = canvas.getBoundingClientRect();
@@ -538,7 +562,13 @@
     });
     canvas.addEventListener("mouseleave", () => tooltip.style.opacity = "0");
 
-    // MQTT Connect
+    function sendCmd(cmd) {
+      const nodeId = el("nodeId").value.trim();
+      if (client && client.connected) {
+        client.publish(`netprobe/${nodeId}/cmd`, cmd);
+      }
+    }
+
     el("connectBtn").onclick = () => {
       const nodeId = el("nodeId").value.trim();
       if (client) client.end(true);
@@ -553,7 +583,12 @@
 
       client.on("connect", () => {
         el("connectBtn").textContent = "Connected";
-        client.subscribe([`netprobe/${nodeId}/status`, `netprobe/${nodeId}/ping`]);
+        client.subscribe([
+          `netprobe/${nodeId}/status`,
+          `netprobe/${nodeId}/ping`,
+          `netprobe/${nodeId}/wifi`,
+          `netprobe/${nodeId}/clients`
+        ]);
       });
 
       client.on("error", () => {
@@ -566,6 +601,10 @@
           const online = text === "online";
           el("statusText").textContent = text;
           el("statusBadge").className = "status-pill " + (online ? "online" : "offline");
+        } else if (topic.endsWith("/wifi")) {
+          renderWifi(JSON.parse(text));
+        } else if (topic.endsWith("/clients")) {
+          renderClients(JSON.parse(text));
         } else if (topic.endsWith("/ping")) {
           const data = JSON.parse(text);
           data.ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -573,24 +612,23 @@
           history = history.slice(-60);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
 
+          if (data.wifi) renderWifi(data.wifi);
+          if (typeof data.relay === "boolean") renderRelay(data.relay);
+          if (typeof data.interval_s === "number") el("intervalInput").value = data.interval_s;
+
           updateKPIs();
           renderLogs();
           drawChart();
 
           const card = el("cardRtt");
           card.classList.remove("flash");
-          void card.offsetWidth; // restart animation
+          void card.offsetWidth;
           card.classList.add("flash");
         }
       });
     };
 
-    el("pingBtn").onclick = () => {
-      const nodeId = el("nodeId").value.trim();
-      if (client && client.connected) {
-        client.publish(`netprobe/${nodeId}/cmd`, "PING_NOW");
-      }
-    };
+    el("pingBtn").onclick = () => sendCmd("PING_NOW");
 
     el("clearBtn").onclick = () => {
       history = [];
