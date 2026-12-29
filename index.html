@@ -3,17 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>NetProbe Fleet — Secure Live Monitoring</title>
+  <title>NetProbe Fleet — Always-On Live Monitoring</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <!-- Optional local-only config (ignored by Git via .gitignore) -->
-  <script src="./firebase-config.local.js" onerror="void(0)"></script>
   <style>
     :root {
       --bg: #050814;
-      --card: rgba(15, 23, 42, 0.7);
+      --card: rgba(15, 23, 42, 0.72);
       --border: rgba(148, 163, 184, 0.16);
       --text: #f1f5f9;
       --muted: #94a3b8;
@@ -34,9 +32,8 @@
       padding: 1.05rem 1.2rem; backdrop-filter: blur(16px);
     }
     header, .row, .cmd-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: space-between; }
-    .auth-wrap { max-width: 480px; width: 100%; margin: 3vh auto; display: flex; flex-direction: column; gap: 0.75rem; }
     .controls { display: grid; grid-template-columns: 1.2fr 1fr auto auto auto; gap: 0.55rem; }
-    .mqtt-bar { display: grid; grid-template-columns: 1.6fr 1fr 1fr auto; gap: 0.55rem; margin-top: 0.65rem; }
+    .mqtt-bar { display: grid; grid-template-columns: 1.5fr 0.8fr 0.8fr 1fr auto; gap: 0.55rem; margin-top: 0.65rem; align-items: center; }
     .fleet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.65rem; }
     .node-tile {
       border: 1px solid var(--border); border-radius: 12px; padding: 0.8rem 0.9rem;
@@ -77,60 +74,39 @@
     canvas { width: 100%; height: 100%; display: block; }
     .hidden { display: none !important; }
     .error-text { color: var(--err); font-size: 0.82rem; min-height: 1.1rem; }
-    details.setup-box { border: 1px dashed var(--border); border-radius: 12px; padding: 0.7rem 0.85rem; }
   </style>
 </head>
 <body>
-  <!-- Account Login Gate + Local Config Loader (no keys committed to Git) -->
-  <section id="authGate" class="glass auth-wrap">
-    <div>
-      <h1 style="margin:0;font-size:1.4rem;">NetProbe Sign In</h1>
-      <div class="kpi-sub">Authenticate to view live ESP8266 monitoring and persistent bridge logs.</div>
-    </div>
-
-    <div id="loginFields">
-      <div style="margin-bottom:0.55rem;">
-        <label>Account Email</label>
-        <input id="loginEmail" type="email" autocomplete="username" placeholder="operator@example.com" />
-      </div>
-      <div>
-        <label>Password</label>
-        <input id="loginPass" type="password" autocomplete="current-password" placeholder="••••••••" />
-      </div>
-      <button id="loginBtn" style="width:100%;margin-top:0.7rem;">Sign In</button>
-    </div>
-
-    <details id="fbSetupDetails" class="setup-box">
-      <summary style="cursor:pointer;font-size:0.84rem;color:var(--accent);">Local Firebase Config (stored in browser only)</summary>
-      <div style="margin-top:0.6rem;display:flex;flex-direction:column;gap:0.45rem;">
-        <input id="fbApiKey" placeholder="apiKey" />
-        <input id="fbAuthDomain" placeholder="authDomain (water-gardener.firebaseapp.com)" />
-        <input id="fbDbUrl" placeholder="databaseURL (https://water-gardener-default-rtdb.asia-southeast1.firebasedatabase.app)" />
-        <input id="fbProjectId" placeholder="projectId (water-gardener)" />
-        <div class="row">
-          <button id="saveFbBtn" class="secondary" type="button">Save Locally</button>
-          <button id="clearFbBtn" class="secondary" type="button">Clear</button>
-        </div>
-      </div>
-    </details>
-
-    <div id="authError" class="error-text"></div>
-  </section>
-
-  <!-- Protected Dashboard -->
-  <main id="appShell" class="container hidden">
+  <main id="appShell" class="container">
     <header class="glass">
       <div>
         <h1 style="margin:0;font-size:1.35rem;">NetProbe Fleet Activity</h1>
-        <div class="kpi-sub">Signed in as <strong id="userEmail">--</strong> · Persisted via Firebase RTDB (<code>water_gardener</code>)</div>
+        <div class="kpi-sub">
+          MQTT always-on live stream · Firebase account: <strong id="userEmail">guest (MQTT only)</strong>
+        </div>
       </div>
       <div class="row">
-        <span id="roleBadge" class="tag tag-ok">MEMBER</span>
-        <span id="dbBadge" class="tag tag-warn">DB: syncing</span>
-        <span id="mqttBadge" class="tag tag-err">MQTT: off</span>
-        <button id="logoutBtn" class="secondary">Sign Out</button>
+        <span id="roleBadge" class="tag tag-warn">MQTT LIVE / READ-ONLY</span>
+        <span id="dbBadge" class="tag tag-warn">DB: sign in</span>
+        <span id="mqttBadge" class="tag tag-warn">MQTT: connecting</span>
+        <button id="openLoginBtn" class="secondary">Firebase Sign In</button>
+        <button id="logoutBtn" class="secondary hidden">Sign Out</button>
       </div>
     </header>
+
+    <!-- Optional Firebase Sign-In Drawer (MQTT runs even when hidden) -->
+    <section id="authCard" class="glass hidden">
+      <div class="row" style="margin-bottom:0.5rem;">
+        <strong>Firebase Account Sign-In (for persistent history &amp; queued commands)</strong>
+        <button id="closeLoginBtn" class="secondary" type="button">Hide</button>
+      </div>
+      <div class="controls" style="grid-template-columns: 1fr 1fr auto;">
+        <input id="loginEmail" type="email" autocomplete="username" placeholder="operator@example.com" />
+        <input id="loginPass" type="password" autocomplete="current-password" placeholder="••••••••" />
+        <button id="loginBtn" type="button">Sign In</button>
+      </div>
+      <div id="authError" class="error-text"></div>
+    </section>
 
     <section class="glass">
       <div class="controls">
@@ -140,15 +116,16 @@
           <option value="1000" selected>Recent 1,000 logs</option>
           <option value="5000">Up to 5,000 logs</option>
         </select>
-        <button id="mqttToggleBtn" class="secondary">Connect MQTT WSS</button>
-        <button id="shareViewBtn" class="secondary">Copy Viewer Link</button>
-        <button id="pingBtn" class="secondary operator-only">PING NOW</button>
+        <button id="mqttReconnectBtn" class="secondary" type="button">Reconnect MQTT</button>
+        <button id="shareViewBtn" class="secondary" type="button">Copy Viewer Link</button>
+        <button id="pingBtn" class="secondary operator-only hidden" type="button">PING NOW</button>
       </div>
       <div class="mqtt-bar">
-        <input id="mqttUrlInput" value="wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt" placeholder="MQTT WSS URL" />
-        <input id="mqttUserInput" placeholder="MQTT Username (if required)" />
-        <input id="mqttPassInput" type="password" placeholder="MQTT Password (if required)" />
-        <span id="mqttDetail" class="kpi-sub">RTDB is active even when MQTT is off</span>
+        <input id="mqttUrlInput" value="wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt" placeholder="MQTT WSS URL (browser port 8084)" />
+        <input id="mqttUserInput" value="Carlo" placeholder="MQTT Username" />
+        <input id="mqttPassInput" type="password" value="Dragon123" placeholder="MQTT Password" />
+        <input id="mqttClientInput" value="water-gardener-firebase-bridge" placeholder="Base Client ID" />
+        <span id="mqttDetail" class="kpi-sub">Auto-connecting...</span>
       </div>
     </section>
 
@@ -158,11 +135,11 @@
         <span id="fleetCount" class="tag tag-ok">0 devices</span>
       </div>
       <div id="fleetGrid" class="fleet-grid">
-        <div class="node-tile" style="color:var(--muted);">Loading devices from <code>water_gardener/devices</code>...</div>
+        <div class="node-tile" style="color:var(--muted);">Waiting for live MQTT or Firebase devices...</div>
       </div>
     </section>
 
-    <section class="glass operator-only" id="controlsCard">
+    <section class="glass operator-only hidden" id="controlsCard">
       <div class="cfg-grid">
         <div>
           <label>Ping Target</label>
@@ -197,12 +174,12 @@
       </div>
       <div class="cmd-bar" style="margin-top:0.75rem;">
         <div class="row">
-          <button class="secondary" onclick="applyPingConfig()">Apply Ping</button>
-          <button class="secondary" onclick="applyDnsConfig()">Apply DNS</button>
+          <button class="secondary" type="button" onclick="applyPingConfig()">Apply Ping</button>
+          <button class="secondary" type="button" onclick="applyDnsConfig()">Apply DNS</button>
         </div>
         <div class="row">
-          <button class="secondary" onclick="queueCommand('RELAY:ON')">Relay ON</button>
-          <button class="secondary" onclick="queueCommand('RELAY:OFF')">Relay OFF</button>
+          <button class="secondary" type="button" onclick="queueCommand('RELAY:ON')">Relay ON</button>
+          <button class="secondary" type="button" onclick="queueCommand('RELAY:OFF')">Relay OFF</button>
           <span id="relayBadge" class="tag tag-err">RELAY: OFF</span>
         </div>
       </div>
@@ -252,14 +229,14 @@
     <section class="glass">
       <div class="row" style="margin-bottom:0.5rem;">
         <strong>Latency Trend (Selected Node)</strong>
-        <button id="clearChartBtn" class="secondary" style="padding:0.3rem 0.7rem;font-size:0.76rem;">Reset View</button>
+        <button id="clearChartBtn" class="secondary" type="button" style="padding:0.3rem 0.7rem;font-size:0.76rem;">Reset View</button>
       </div>
       <div class="chart-wrap"><canvas id="chart"></canvas></div>
     </section>
 
     <section class="glass">
       <div class="row" style="margin-bottom:0.5rem;">
-        <strong>Complete Activity Logs (Past + Live, Recorded While Closed)</strong>
+        <strong>Activity Logs (Live MQTT + Firebase History)</strong>
         <div class="row">
           <input id="logSearch" placeholder="Search logs..." style="width:180px;padding:0.35rem 0.6rem;" />
           <span id="logCountBadge" class="tag tag-ok">0 logs</span>
@@ -267,14 +244,22 @@
         </div>
       </div>
       <div id="activityFeed" class="log-list">
-        <div class="log-item" style="color:var(--muted);justify-content:center;">Waiting for persisted logs...</div>
+        <div class="log-item" style="color:var(--muted);justify-content:center;">Waiting for events...</div>
       </div>
     </section>
   </main>
 
   <script>
-    const STORAGE_FB_KEY = "netprobe_firebase_config_v1";
-    const OPERATOR_EMAILS = []; // empty = all signed-in users except ?view=1 can queue
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBlHqFQoSt9L36EDICrUmE3W4ihyVMkNQQ",
+      authDomain: "water-gardener.firebaseapp.com",
+      databaseURL: "https://water-gardener-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "water-gardener"
+    };
+    const DEFAULT_MQTT_WSS = "wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt";
+    const DEFAULT_MQTT_USER = "Carlo";
+    const DEFAULT_MQTT_PASS = "Dragon123";
+    const DEFAULT_MQTT_CLIENT_ID = "water-gardener-firebase-bridge";
 
     const params = new URLSearchParams(location.search);
     const forceViewOnly = params.get("view") === "1";
@@ -284,9 +269,11 @@
     const canvas = el("chart");
     const ctx = canvas.getContext("2d");
 
-    let auth = null;
-    let db = null;
-    let rootRef = null;
+    firebase.initializeApp(DEFAULT_FIREBASE_CONFIG);
+    const auth = firebase.auth();
+    const db = firebase.database();
+    const rootRef = db.ref("water_gardener");
+
     let currentUser = null;
     let isOperator = false;
     let mqttClient = null;
@@ -294,6 +281,7 @@
     let devicesRef = null;
     let selectedNode = allowedNodes[0] || "esp8266-probe-01";
     let hiddenChartBefore = 0;
+    let localSeq = 0;
 
     const fleet = new Map();
     const logMap = new Map();
@@ -302,88 +290,6 @@
     el("dnsSelect").onchange = () => {
       el("customDnsWrap").style.display = el("dnsSelect").value === "CUSTOM" ? "block" : "none";
     };
-
-    function getFirebaseConfig() {
-      if (window.__NETPROBE_FIREBASE_CONFIG__?.apiKey) {
-        return window.__NETPROBE_FIREBASE_CONFIG__;
-      }
-      try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_FB_KEY) || "null");
-        if (saved?.apiKey && saved?.databaseURL) return saved;
-      } catch {}
-      return null;
-    }
-
-    function hydrateSetupInputs(cfg) {
-      if (!cfg) return;
-      el("fbApiKey").value = cfg.apiKey || "";
-      el("fbAuthDomain").value = cfg.authDomain || "";
-      el("fbDbUrl").value = cfg.databaseURL || "";
-      el("fbProjectId").value = cfg.projectId || "";
-    }
-
-    function initFirebaseIfConfigured() {
-      const cfg = getFirebaseConfig();
-      hydrateSetupInputs(cfg);
-      if (!cfg) {
-        el("fbSetupDetails").open = true;
-        el("authError").textContent = "Add docs/firebase-config.local.js locally or save your Firebase config above.";
-        return false;
-      }
-      if (!firebase.apps.length) firebase.initializeApp(cfg);
-      auth = firebase.auth();
-      db = firebase.database();
-      rootRef = db.ref("water_gardener");
-
-      auth.onAuthStateChanged((user) => {
-        currentUser = user;
-        if (!user) {
-          detachDbListeners();
-          disconnectMqtt();
-          logMap.clear();
-          fleet.clear();
-          el("appShell").classList.add("hidden");
-          el("authGate").classList.remove("hidden");
-          return;
-        }
-        el("userEmail").textContent = user.email || user.uid;
-        applyRoleUI();
-        el("authGate").classList.add("hidden");
-        el("appShell").classList.remove("hidden");
-        subscribeDbListeners();
-      });
-      return true;
-    }
-
-    el("saveFbBtn").onclick = () => {
-      const cfg = {
-        apiKey: el("fbApiKey").value.trim(),
-        authDomain: el("fbAuthDomain").value.trim(),
-        databaseURL: el("fbDbUrl").value.trim(),
-        projectId: el("fbProjectId").value.trim()
-      };
-      if (!cfg.apiKey || !cfg.databaseURL) {
-        el("authError").textContent = "apiKey and databaseURL are required.";
-        return;
-      }
-      localStorage.setItem(STORAGE_FB_KEY, JSON.stringify(cfg));
-      el("authError").textContent = "";
-      initFirebaseIfConfigured();
-    };
-
-    el("clearFbBtn").onclick = () => {
-      localStorage.removeItem(STORAGE_FB_KEY);
-      hydrateSetupInputs({ apiKey: "", authDomain: "", databaseURL: "", projectId: "" });
-    };
-
-    function applyRoleUI() {
-      const canOperate = Boolean(currentUser) && !forceViewOnly &&
-        (OPERATOR_EMAILS.length === 0 || OPERATOR_EMAILS.includes((currentUser.email || "").toLowerCase()));
-      isOperator = canOperate;
-      el("roleBadge").textContent = canOperate ? "OPERATOR" : "VIEWER (READ-ONLY)";
-      el("roleBadge").className = "tag " + (canOperate ? "tag-ok" : "tag-warn");
-      document.querySelectorAll(".operator-only").forEach(n => n.classList.toggle("hidden", !canOperate));
-    }
 
     function ensureNode(nodeId) {
       if (!fleet.has(nodeId)) {
@@ -430,7 +336,7 @@
       el("logCountBadge").textContent = `${items.length} logs`;
       el("activityFeed").innerHTML = items.length
         ? items.slice(0, 500).map(e => `<div class="log-item"><span><span class="tag ${e.ok ? 'tag-ok' : 'tag-err'}">${e.nodeId}</span> ${e.summary}</span><span class="kpi-sub">${e.ts}</span></div>`).join("")
-        : `<div class="log-item" style="color:var(--muted);justify-content:center;">No matching persisted logs</div>`;
+        : `<div class="log-item" style="color:var(--muted);justify-content:center;">No matching logs yet</div>`;
     }
 
     function rebuildNodeHistories() {
@@ -541,7 +447,7 @@
     }
 
     async function queueCommand(command) {
-      if (!currentUser || !isOperator || !rootRef) return;
+      if (!currentUser || !isOperator) return;
       const node = fleet.get(selectedNode);
       const deviceId = el("nodeFilter").value.trim() || selectedNode;
       await rootRef.child("commands").push({
@@ -574,7 +480,6 @@
       devicesRef.on("value", (snap) => {
         el("dbBadge").textContent = "DB: live";
         el("dbBadge").className = "tag tag-ok";
-        fleet.clear();
         snap.forEach(child => applyDeviceSnapshot(child.key, child.val()));
         if (!fleet.has(selectedNode) && fleet.size > 0) selectedNode = fleet.keys().next().value;
         rebuildNodeHistories();
@@ -606,40 +511,33 @@
       logsQuery = null;
     }
 
-    function disconnectMqtt() {
+    function connectMqttAlwaysOn() {
       if (mqttClient) {
         mqttClient.end(true);
         mqttClient = null;
       }
-      el("mqttBadge").textContent = "MQTT: off";
-      el("mqttBadge").className = "tag tag-err";
-      el("mqttToggleBtn").textContent = "Connect MQTT WSS";
-    }
+      const url = el("mqttUrlInput").value.trim() || DEFAULT_MQTT_WSS;
+      const username = el("mqttUserInput").value.trim() || DEFAULT_MQTT_USER;
+      const password = el("mqttPassInput").value || DEFAULT_MQTT_PASS;
+      const baseId = (el("mqttClientInput").value.trim() || DEFAULT_MQTT_CLIENT_ID).slice(0, 24);
+      const clientId = `${baseId}-web-${Math.random().toString(16).slice(2, 6)}`;
 
-    function toggleMqttOverlay() {
-      if (mqttClient) {
-        disconnectMqtt();
-        el("mqttDetail").textContent = "RTDB is active even when MQTT is off";
-        return;
-      }
-      const url = el("mqttUrlInput").value.trim();
-      if (!url) return;
       el("mqttBadge").textContent = "MQTT: connecting";
       el("mqttBadge").className = "tag tag-warn";
-      el("mqttToggleBtn").textContent = "Disconnect MQTT";
+      el("mqttDetail").textContent = `Connecting as ${username}...`;
 
       mqttClient = mqtt.connect(url, {
-        clientId: "web-rtdb-" + Math.random().toString(16).slice(2, 8),
-        username: el("mqttUserInput").value.trim() || undefined,
-        password: el("mqttPassInput").value || undefined,
+        clientId,
+        username,
+        password,
         clean: true,
-        reconnectPeriod: 5000
+        reconnectPeriod: 3000
       });
 
       mqttClient.on("connect", () => {
         el("mqttBadge").textContent = "MQTT: live";
         el("mqttBadge").className = "tag tag-ok";
-        el("mqttDetail").textContent = "Subscribed to netprobe/+/+";
+        el("mqttDetail").textContent = `Live as ${username} (netprobe/+/+)`;
         mqttClient.subscribe("netprobe/+/+");
       });
       mqttClient.on("reconnect", () => {
@@ -649,12 +547,7 @@
       mqttClient.on("error", (err) => {
         el("mqttBadge").textContent = "MQTT: error";
         el("mqttBadge").className = "tag tag-err";
-        el("mqttDetail").textContent = err?.message || "WSS handshake failed (check auth/listener)";
-      });
-      mqttClient.on("close", () => {
-        if (!mqttClient) return;
-        el("mqttBadge").textContent = "MQTT: off";
-        el("mqttBadge").className = "tag tag-err";
+        el("mqttDetail").textContent = err?.message || "WSS failed (check 8084 listener/ACL)";
       });
       mqttClient.on("message", (topic, buf) => {
         const parts = topic.split("/");
@@ -664,60 +557,94 @@
         const text = buf.toString();
         let parsed = text;
         try { parsed = JSON.parse(text); } catch {}
+
+        const now = Date.now();
         const node = ensureNode(nodeId);
-        node.lastSeen = Date.now();
-        if (channel === "status") node.status = text;
+        node.lastSeen = now;
+        if (channel === "status") node.status = String(text).toLowerCase().includes("offline") ? "offline" : "online";
         else if (channel === "relay") node.relay = text;
         else if (channel === "wifi" && typeof parsed === "object") node.wifi = parsed;
         else if (channel === "clients" && typeof parsed === "object") node.clients = parsed.ap_clients || [];
         else if (channel === "ping" && typeof parsed === "object") {
+          node.status = "online";
           node.lastPing = parsed;
           if (parsed.wifi) node.wifi = parsed.wifi;
-          node.history.push({ ...parsed, _tsMs: Date.now() });
+          node.history.push({ ...parsed, _tsMs: now });
           if (node.history.length > 200) node.history.shift();
         }
+
+        const key = `mqtt_${now}_${++localSeq}`;
+        logMap.set(key, formatEntry(key, { deviceId: nodeId, channel, payload: parsed, receivedAt: now }));
+        renderLogs();
         renderFleetGrid();
         if (nodeId === selectedNode) { renderSelectedDetails(); drawChart(); }
       });
     }
 
+    function applyRoleUI() {
+      const canOperate = Boolean(currentUser) && !forceViewOnly;
+      isOperator = canOperate;
+      el("roleBadge").textContent = canOperate ? "OPERATOR" : "MQTT LIVE / READ-ONLY";
+      el("roleBadge").className = "tag " + (canOperate ? "tag-ok" : "tag-warn");
+      document.querySelectorAll(".operator-only").forEach(n => n.classList.toggle("hidden", !canOperate));
+    }
+
+    el("openLoginBtn").onclick = () => el("authCard").classList.remove("hidden");
+    el("closeLoginBtn").onclick = () => el("authCard").classList.add("hidden");
     el("loginBtn").onclick = async () => {
       el("authError").textContent = "";
-      if (!auth && !initFirebaseIfConfigured()) return;
       try {
         await auth.signInWithEmailAndPassword(el("loginEmail").value.trim(), el("loginPass").value);
       } catch (err) {
         el("authError").textContent = err.message || "Sign-in failed.";
       }
     };
-
-    el("logoutBtn").onclick = () => auth?.signOut();
-    el("mqttToggleBtn").onclick = toggleMqttOverlay;
+    el("logoutBtn").onclick = () => auth.signOut();
+    el("mqttReconnectBtn").onclick = connectMqttAlwaysOn;
     el("pingBtn").onclick = () => queueCommand("PING_NOW");
-    el("logLimitSelect").onchange = () => { logMap.clear(); subscribeDbListeners(); };
+    el("logLimitSelect").onchange = () => { if (currentUser) subscribeDbListeners(); };
     el("nodeFilter").oninput = () => { renderFleetGrid(); renderLogs(); };
     el("logSearch").oninput = renderLogs;
     el("clearChartBtn").onclick = () => { hiddenChartBefore = Date.now(); drawChart(); };
-
     el("shareViewBtn").onclick = async () => {
       const url = new URL(location.href);
       url.searchParams.set("view", "1");
       url.searchParams.set("nodes", (allowedNodes.length ? allowedNodes : [selectedNode]).join(","));
       try {
         await navigator.clipboard.writeText(url.toString());
-        el("shareToast").textContent = "Viewer link copied (sign-in required)";
+        el("shareToast").textContent = "Viewer link copied";
       } catch {
         el("shareToast").textContent = url.toString();
       }
     };
 
-    initFirebaseIfConfigured();
+    auth.onAuthStateChanged((user) => {
+      currentUser = user;
+      if (!user) {
+        detachDbListeners();
+        el("userEmail").textContent = "guest (MQTT only)";
+        el("dbBadge").textContent = "DB: sign in";
+        el("dbBadge").className = "tag tag-warn";
+        el("openLoginBtn").classList.remove("hidden");
+        el("logoutBtn").classList.add("hidden");
+        applyRoleUI();
+        return;
+      }
+      el("userEmail").textContent = user.email || user.uid;
+      el("authCard").classList.add("hidden");
+      el("openLoginBtn").classList.add("hidden");
+      el("logoutBtn").classList.remove("hidden");
+      applyRoleUI();
+      subscribeDbListeners();
+    });
+
+    connectMqttAlwaysOn();
     setInterval(renderFleetGrid, 5000);
   </script>
 </body>
 </html>
 ```[cite: 1, 2]
 
-### Quick Verification
-1. Run `git status` and confirm `docs/firebase-config.local.js` is ignored before committing or pushing `docs/index.html`[cite: 1].
-2. Open the page, sign in with a Firebase Auth account, and confirm **DB: live** loads devices and logs from `water_gardener` even after the browser was closed while `bridge.js` was running[cite: 1, 2].
+### Verification Checklist
+1. **Logged-out live stream:** Open the page without signing into Firebase and confirm **MQTT: live** connects using `Carlo` / `Dragon123` on `wss://...:8084/mqtt` and renders live `netprobe/+/+` updates.
+2. **Closed-browser history:** Sign in with Firebase to load `water_gardener/devices` and `water_gardener/logs` recorded by `bridge.js` while closed, and confirm operator buttons stay hidden until signed in[cite: 1, 2].
