@@ -268,7 +268,7 @@
     <header class="glass">
       <div class="brand">
         <h1>ESP8266 NetProbe</h1>
-        <p>Low-TPS ICMP latency, Wi-Fi info, AP clients &amp; controls via EMQX Serverless</p>
+        <p>Low-TPS ICMP latency, NAPT extender status, AP clients &amp; controls via EMQX Serverless</p>
       </div>
       <div id="statusBadge" class="status-pill offline">
         <span class="dot"></span>
@@ -299,7 +299,10 @@
     <section class="glass" id="wifiCard">
       <div class="chart-header" style="margin-bottom:0.5rem;">
         <div class="chart-title">Connected Wi-Fi</div>
-        <span class="tag tag-ok" id="wifiCh">CH --</span>
+        <div class="cmd-group">
+          <span class="tag tag-err" id="naptBadge">NAPT: OFF</span>
+          <span class="tag tag-ok" id="wifiCh">CH --</span>
+        </div>
       </div>
       <div class="wifi-grid">
         <div><span style="color:var(--muted)">SSID:</span> <strong id="wifiSsid">--</strong></div>
@@ -371,7 +374,7 @@
 
   <script>
     const BROKER_WSS = "wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt";
-    const STORAGE_KEY = "netprobe_fluid_v7";
+    const STORAGE_KEY = "netprobe_fluid_v9";
     let client = null;
     let history = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     let points = [];
@@ -415,14 +418,10 @@
       return "Weak";
     }
 
-    function markTelemetry(uptimeS) {
-      lastTelemetryAt = Date.now();
-      if (typeof uptimeS === "number") {
-        baseUptimeS = uptimeS;
-        baseUptimeAtMs = lastTelemetryAt;
-        el("valUptime").textContent = formatUptime(uptimeS);
-      }
-      el("valLoopAge").textContent = "Last MQTT packet: 0s ago (local tick)";
+    function renderNapt(enabled) {
+      const badge = el("naptBadge");
+      badge.textContent = enabled ? "NAPT: ON" : "NAPT: OFF";
+      badge.className = "tag " + (enabled ? "tag-ok" : "tag-err");
     }
 
     function renderWifi(w) {
@@ -432,6 +431,7 @@
       el("wifiGw").textContent = w.gw || "--";
       el("wifiMac").textContent = w.mac || "--";
       el("wifiCh").textContent = w.ch ? `CH ${w.ch}` : "CH --";
+      if (typeof w.napt === "boolean") renderNapt(w.napt);
     }
 
     function renderRelay(isOn) {
@@ -444,6 +444,7 @@
       const list = el("clientList");
       const clients = Array.isArray(payload.ap_clients) ? payload.ap_clients : [];
       el("clientCount").textContent = `${clients.length} ${clients.length === 1 ? "client" : "clients"}`;
+      if (typeof payload.napt === "boolean") renderNapt(payload.napt);
 
       if (!clients.length) {
         list.innerHTML = `<div class="log-item" style="color:var(--muted);justify-content:center;">No AP clients reported</div>`;
@@ -456,6 +457,16 @@
           <span style="color:var(--muted);">${c.ip || "0.0.0.0"}</span>
         </div>
       `).join("");
+    }
+
+    function markTelemetry(uptimeS) {
+      lastTelemetryAt = Date.now();
+      if (typeof uptimeS === "number") {
+        baseUptimeS = uptimeS;
+        baseUptimeAtMs = lastTelemetryAt;
+        el("valUptime").textContent = formatUptime(uptimeS);
+      }
+      el("valLoopAge").textContent = "Last MQTT packet: 0s ago (local tick)";
     }
 
     function syncTargetsFromHistory() {
@@ -726,6 +737,7 @@
 
           if (data.wifi) renderWifi(data.wifi);
           if (typeof data.relay === "boolean") renderRelay(data.relay);
+          if (typeof data.napt === "boolean") renderNapt(data.napt);
           if (typeof data.interval_s === "number") el("intervalInput").value = data.interval_s;
 
           syncTargetsFromHistory();
@@ -748,6 +760,7 @@
       baseUptimeS = null;
       lastTelemetryAt = 0;
       el("valLoopAge").textContent = "Loop: waiting";
+      renderNapt(false);
       syncTargetsFromHistory();
       renderLogs();
       drawFluidChart();
