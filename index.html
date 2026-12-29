@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>NetProbe Fleet — Secure Bridge Monitor</title>
+  <title>NetProbe Fleet — Daily Network Status Report</title>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
@@ -17,6 +17,7 @@
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #38bdf8;
+      --speed: #a78bfa;
       --ok: #34d399;
       --err: #fb7185;
       --warn: #fbbf24;
@@ -27,15 +28,15 @@
       background: var(--bg); color: var(--text); display: flex; justify-content: center;
       padding: 1.5rem 1rem 4rem;
     }
-    .container { width: 100%; max-width: 1120px; display: flex; flex-direction: column; gap: 1rem; }
+    .container { width: 100%; max-width: 1140px; display: flex; flex-direction: column; gap: 1rem; }
     .glass {
       background: var(--card); border: 1px solid var(--border); border-radius: 16px;
       padding: 1.05rem 1.2rem; backdrop-filter: blur(16px);
     }
     header, .row, .cmd-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: space-between; }
     .auth-wrap { max-width: 460px; width: 100%; margin: 4vh auto; display: flex; flex-direction: column; gap: 0.75rem; }
-    .controls { display: grid; grid-template-columns: 1.3fr 1fr auto auto; gap: 0.55rem; }
-    .fleet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.65rem; }
+    .controls { display: grid; grid-template-columns: 1.2fr 0.9fr 0.9fr auto auto auto; gap: 0.55rem; }
+    .fleet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.65rem; }
     .node-tile {
       border: 1px solid var(--border); border-radius: 12px; padding: 0.8rem 0.9rem;
       background: rgba(2, 6, 23, 0.55); cursor: pointer; transition: border-color 0.2s, transform 0.15s;
@@ -44,8 +45,8 @@
     .node-tile.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35); }
     .cfg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.6rem; }
     .wifi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.55rem; font-size: 0.85rem; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.85rem; }
-    @media (max-width: 860px) { .controls { grid-template-columns: 1fr 1fr; } .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.8rem; }
+    @media (max-width: 960px) { .controls { grid-template-columns: 1fr 1fr; } .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
     input, select {
       width: 100%; padding: 0.58rem 0.75rem; border-radius: 10px; border: 1px solid var(--border);
       background: rgba(2, 6, 23, 0.72); color: var(--text); font-size: 0.86rem;
@@ -60,29 +61,38 @@
     .tag-ok { background: rgba(52, 211, 153, 0.18); color: var(--ok); }
     .tag-err { background: rgba(251, 113, 133, 0.18); color: var(--err); }
     .tag-warn { background: rgba(251, 191, 36, 0.18); color: var(--warn); }
-    .kpi-value { font-size: 1.45rem; font-weight: 700; margin-top: 0.25rem; font-variant-numeric: tabular-nums; }
-    .kpi-sub { font-size: 0.76rem; color: var(--muted); }
+    .kpi-value { font-size: 1.38rem; font-weight: 700; margin-top: 0.25rem; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 0.75rem; color: var(--muted); }
     .log-list { display: flex; flex-direction: column; gap: 0.4rem; max-height: 290px; overflow-y: auto; }
     .log-item {
       display: flex; justify-content: space-between; align-items: center; gap: 0.6rem;
       padding: 0.52rem 0.75rem; border-radius: 10px; background: rgba(2, 6, 23, 0.5);
       border: 1px solid rgba(148, 163, 184, 0.09); font-size: 0.81rem;
     }
-    .chart-wrap { width: 100%; height: 220px; }
+    .chart-wrap { width: 100%; height: 260px; }
     canvas { width: 100%; height: 100%; display: block; }
+    .legend { display: flex; gap: 1rem; font-size: 0.78rem; color: var(--muted); }
+    .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.35rem; vertical-align: middle; }
+    .legend .lg-speed::before { background: var(--speed); }
+    .legend .lg-rtt::before { background: var(--accent); }
     .hidden { display: none !important; }
     .error-text { color: var(--err); font-size: 0.82rem; min-height: 1.1rem; }
     details.setup-box { border: 1px dashed var(--border); border-radius: 12px; padding: 0.7rem 0.85rem; }
+    @media print {
+      body { background: #fff; color: #0f172a; padding: 0; }
+      .glass { background: #fff; border: 1px solid #cbd5e1; box-shadow: none; }
+      button, #authGate, #controlsCard, .controls, #logoutBtn { display: none !important; }
+      #appShell { display: flex !important; }
+    }
   </style>
 </head>
 <body>
   <!-- Login Gate (API key stays masked and out of Git) -->
   <section id="authGate" class="glass auth-wrap">
     <div>
-      <h1 style="margin:0;font-size:1.4rem;">NetProbe Sign In</h1>
-      <div class="kpi-sub">All ESP8266 data is forwarded by <code>bridge.js</code>. Sign in with your Firebase account to view live devices and history.</div>
+      <h1 style="margin:0;font-size:1.4rem;">NetProbe Status Report</h1>
+      <div class="kpi-sub">Sign in with your Firebase account to view daily network speed graphs and persisted logs.</div>
     </div>
-
     <div>
       <div style="margin-bottom:0.55rem;">
         <label>Account Email</label>
@@ -94,7 +104,6 @@
       </div>
       <button id="loginBtn" type="button" style="width:100%;margin-top:0.7rem;">Sign In</button>
     </div>
-
     <details id="fbSetupDetails" class="setup-box">
       <summary style="cursor:pointer;font-size:0.84rem;color:var(--accent);">Connection Settings (hidden locally in browser)</summary>
       <div style="margin-top:0.6rem;display:flex;flex-direction:column;gap:0.45rem;">
@@ -108,29 +117,35 @@
         </div>
       </div>
     </details>
-
     <div id="authError" class="error-text"></div>
   </section>
 
-  <!-- Protected Dashboard -->
+  <!-- Protected Status Report Dashboard -->
   <main id="appShell" class="container hidden">
     <header class="glass">
       <div>
-        <h1 style="margin:0;font-size:1.35rem;">NetProbe Fleet Activity</h1>
-        <div class="kpi-sub">Signed in as <strong id="userEmail">--</strong> · Bridge-persisted via <code>water_gardener</code></div>
+        <h1 style="margin:0;font-size:1.35rem;">Network Status Report — <span id="reportDateTitle">--</span></h1>
+        <div class="kpi-sub">Signed in as <strong id="userEmail">--</strong> · Source: <code>water_gardener</code> (bridge-persisted)</div>
       </div>
       <div class="row">
         <span id="roleBadge" class="tag tag-ok">MEMBER</span>
         <span id="dbBadge" class="tag tag-warn">DB: syncing</span>
+        <button id="printBtn" class="secondary" type="button">Print / PDF</button>
+        <button id="csvBtn" class="secondary" type="button">Export CSV</button>
         <button id="logoutBtn" class="secondary" type="button">Sign Out</button>
       </div>
     </header>
 
     <section class="glass controls">
       <input id="nodeFilter" placeholder="Filter/Focus Node ID (blank = all)" />
+      <input id="reportDate" type="date" />
+      <select id="dateScope">
+        <option value="day" selected>Selected Date Only</option>
+        <option value="all">All Dates</option>
+      </select>
       <select id="logLimitSelect">
-        <option value="200">Recent 200 logs</option>
-        <option value="1000" selected>Recent 1,000 logs</option>
+        <option value="500">Recent 500 logs</option>
+        <option value="2000" selected>Recent 2,000 logs</option>
         <option value="5000">Up to 5,000 logs</option>
       </select>
       <button id="shareViewBtn" class="secondary" type="button">Copy Viewer Link</button>
@@ -140,7 +155,11 @@
     <section class="glass">
       <div class="row" style="margin-bottom:0.55rem;">
         <strong>Active Monitoring Devices</strong>
-        <span id="fleetCount" class="tag tag-ok">0 devices</span>
+        <div class="row">
+          <button id="todayBtn" class="secondary" type="button" style="padding:0.28rem 0.65rem;font-size:0.76rem;">Today</button>
+          <button id="yesterdayBtn" class="secondary" type="button" style="padding:0.28rem 0.65rem;font-size:0.76rem;">Yesterday</button>
+          <span id="fleetCount" class="tag tag-ok">0 devices</span>
+        </div>
       </div>
       <div id="fleetGrid" class="fleet-grid">
         <div class="node-tile" style="color:var(--muted);">Loading devices from <code>water_gardener/devices</code>...</div>
@@ -193,9 +212,51 @@
       </div>
     </section>
 
+    <section class="kpi-grid">
+      <div class="glass">
+        <div class="kpi-sub">AVG EST. SPEED</div>
+        <div class="kpi-value" id="valAvgSpeed">-- kbps</div>
+        <div class="kpi-sub" id="valPeakSpeed">Peak: -- kbps</div>
+      </div>
+      <div class="glass">
+        <div class="kpi-sub">AVG LATENCY</div>
+        <div class="kpi-value" id="valAvgRtt">-- ms</div>
+        <div class="kpi-sub" id="valLatestRtt">Latest: --</div>
+      </div>
+      <div class="glass">
+        <div class="kpi-sub">PROBE UPTIME</div>
+        <div class="kpi-value" id="valUptimePct">--%</div>
+        <div class="kpi-sub" id="valProbeCounts">0 OK / 0 DROP</div>
+      </div>
+      <div class="glass">
+        <div class="kpi-sub">DAILY VOLUME</div>
+        <div class="kpi-value" id="valVolume">0 B</div>
+        <div class="kpi-sub" id="valClients">AP Clients: 0</div>
+      </div>
+      <div class="glass">
+        <div class="kpi-sub">WI-FI SIGNAL</div>
+        <div class="kpi-value" id="valRssi">-- dBm</div>
+        <div class="kpi-sub" id="valAge">Waiting...</div>
+      </div>
+    </section>
+
     <section class="glass">
       <div class="row" style="margin-bottom:0.5rem;">
-        <strong>Selected Node: <span id="selectedNodeLabel">--</span></strong>
+        <div>
+          <strong>Network Speed &amp; Latency Graph</strong>
+          <div class="kpi-sub">Estimated probe throughput (kbps) from wire bytes/RTT + ICMP latency (ms)</div>
+        </div>
+        <div class="legend">
+          <span class="lg-speed">Est. Speed (kbps)</span>
+          <span class="lg-rtt">Latency (ms)</span>
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas id="chart"></canvas></div>
+    </section>
+
+    <section class="glass">
+      <div class="row" style="margin-bottom:0.5rem;">
+        <strong>Selected Node Diagnostics: <span id="selectedNodeLabel">--</span></strong>
         <div class="row">
           <span id="naptBadge" class="tag tag-err">NAPT: OFF</span>
           <span id="wifiCh" class="tag tag-ok">CH --</span>
@@ -211,40 +272,9 @@
       </div>
     </section>
 
-    <section class="kpi-grid">
-      <div class="glass">
-        <div class="kpi-sub">LATEST LATENCY</div>
-        <div class="kpi-value" id="valRtt">-- ms</div>
-        <div class="kpi-sub" id="valTarget">Target: --</div>
-      </div>
-      <div class="glass">
-        <div class="kpi-sub">PING WIRE BYTES</div>
-        <div class="kpi-value" id="valBytes">-- B</div>
-        <div class="kpi-sub" id="valTotalBytes">Total est: 0 B</div>
-      </div>
-      <div class="glass">
-        <div class="kpi-sub">WI-FI SIGNAL</div>
-        <div class="kpi-value" id="valRssi">-- dBm</div>
-        <div class="kpi-sub" id="valCount">Count: --</div>
-      </div>
-      <div class="glass">
-        <div class="kpi-sub">HOTSPOT CLIENTS</div>
-        <div class="kpi-value" id="valClients">0</div>
-        <div class="kpi-sub" id="valAge">Waiting...</div>
-      </div>
-    </section>
-
     <section class="glass">
       <div class="row" style="margin-bottom:0.5rem;">
-        <strong>Latency Trend (Selected Node)</strong>
-        <button id="clearChartBtn" class="secondary" type="button" style="padding:0.3rem 0.7rem;font-size:0.76rem;">Reset View</button>
-      </div>
-      <div class="chart-wrap"><canvas id="chart"></canvas></div>
-    </section>
-
-    <section class="glass">
-      <div class="row" style="margin-bottom:0.5rem;">
-        <strong>Complete Activity Logs (Past + Live, Recorded While Closed)</strong>
+        <strong>Daily Activity Logs (Persisted While Closed)</strong>
         <div class="row">
           <input id="logSearch" placeholder="Search logs..." style="width:180px;padding:0.35rem 0.6rem;" />
           <span id="logCountBadge" class="tag tag-ok">0 logs</span>
@@ -259,8 +289,7 @@
 
   <script>
     const STORAGE_FB_KEY = "netprobe_firebase_config_v1";
-    const OPERATOR_EMAILS = []; // Optional UI filter; enforce real access in Firebase RTDB Rules
-
+    const OPERATOR_EMAILS = [];
     const params = new URLSearchParams(location.search);
     const forceViewOnly = params.get("view") === "1";
     const allowedNodes = (params.get("nodes") || "").split(",").map(s => s.trim()).filter(Boolean);
@@ -269,40 +298,41 @@
     const canvas = el("chart");
     const ctx = canvas.getContext("2d");
 
-    function escapeHtml(value) {
-      return String(value ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
+    function escapeHtml(v) {
+      return String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    }
+    function toLocalDateKey(tsMs) {
+      const d = new Date(tsMs);
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    }
+    function formatBytes(b) {
+      if (!b || b <= 0) return "0 B";
+      if (b < 1024) return `${b} B`;
+      if (b < 1048576) return `${(b/1024).toFixed(1)} KB`;
+      return `${(b/1048576).toFixed(2)} MB`;
+    }
+    function calcSpeedKbps(p) {
+      const bytes = Number(p.est_wire_bytes ?? ((p.ping_count || 2) * ((p.ping_bytes || 32) + 28)));
+      const rttMs = Math.max(1, Number(p.rtt_ms || 0));
+      return p.ok === false ? 0 : (bytes * 8) / rttMs; // (bits / ms) === kbps
     }
 
-    let auth = null;
-    let db = null;
-    let rootRef = null;
-    let currentUser = null;
-    let isOperator = false;
-    let logsQuery = null;
-    let devicesRef = null;
+    let auth = null, db = null, rootRef = null, currentUser = null, isOperator = false;
+    let logsQuery = null, devicesRef = null;
     let selectedNode = allowedNodes[0] || "esp8266-probe-01";
-    let hiddenChartBefore = 0;
-
     const fleet = new Map();
     const logMap = new Map();
 
+    const todayKey = toLocalDateKey(Date.now());
+    el("reportDate").value = params.get("date") || todayKey;
     if (allowedNodes.length === 1) el("nodeFilter").value = allowedNodes[0];
-    el("dnsSelect").onchange = () => {
-      el("customDnsWrap").style.display = el("dnsSelect").value === "CUSTOM" ? "block" : "none";
-    };
+    el("dnsSelect").onchange = () => { el("customDnsWrap").style.display = el("dnsSelect").value === "CUSTOM" ? "block" : "none"; };
 
     function getFirebaseConfig() {
-      if (window.__NETPROBE_FIREBASE_CONFIG__?.apiKey && window.__NETPROBE_FIREBASE_CONFIG__?.databaseURL) {
-        return window.__NETPROBE_FIREBASE_CONFIG__;
-      }
+      if (window.__NETPROBE_FIREBASE_CONFIG__?.apiKey && window.__NETPROBE_FIREBASE_CONFIG__?.databaseURL) return window.__NETPROBE_FIREBASE_CONFIG__;
       try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_FB_KEY) || "null");
-        if (saved?.apiKey && saved?.databaseURL) return saved;
+        const s = JSON.parse(localStorage.getItem(STORAGE_FB_KEY) || "null");
+        if (s?.apiKey && s?.databaseURL) return s;
       } catch {}
       return null;
     }
@@ -315,24 +345,17 @@
         return false;
       }
       if (!firebase.apps.length) firebase.initializeApp(cfg);
-      auth = firebase.auth();
-      db = firebase.database();
-      rootRef = db.ref("water_gardener");
-
+      auth = firebase.auth(); db = firebase.database(); rootRef = db.ref("water_gardener");
       auth.onAuthStateChanged((user) => {
         currentUser = user;
         if (!user) {
-          detachDbListeners();
-          logMap.clear();
-          fleet.clear();
-          el("appShell").classList.add("hidden");
-          el("authGate").classList.remove("hidden");
+          detachDbListeners(); logMap.clear(); fleet.clear();
+          el("appShell").classList.add("hidden"); el("authGate").classList.remove("hidden");
           return;
         }
         el("userEmail").textContent = user.email || user.uid;
         applyRoleUI();
-        el("authGate").classList.add("hidden");
-        el("appShell").classList.remove("hidden");
+        el("authGate").classList.add("hidden"); el("appShell").classList.remove("hidden");
         subscribeDbListeners();
       });
       return true;
@@ -345,23 +368,12 @@
         databaseURL: el("fbDbUrl").value.trim(),
         projectId: el("fbProjectId").value.trim()
       };
-      if (!cfg.apiKey || !cfg.databaseURL) {
-        el("authError").textContent = "API key and databaseURL are required.";
-        return;
-      }
+      if (!cfg.apiKey || !cfg.databaseURL) { el("authError").textContent = "API key and databaseURL are required."; return; }
       localStorage.setItem(STORAGE_FB_KEY, JSON.stringify(cfg));
-      el("fbApiKey").value = "";
-      el("authError").textContent = "";
-      el("fbSetupDetails").open = false;
+      el("fbApiKey").value = ""; el("authError").textContent = ""; el("fbSetupDetails").open = false;
       initFirebaseIfConfigured();
     };
-
-    el("clearFbBtn").onclick = () => {
-      localStorage.removeItem(STORAGE_FB_KEY);
-      el("fbApiKey").value = "";
-      el("fbSetupDetails").open = true;
-      el("authError").textContent = "Local key cleared.";
-    };
+    el("clearFbBtn").onclick = () => { localStorage.removeItem(STORAGE_FB_KEY); el("fbApiKey").value = ""; el("fbSetupDetails").open = true; };
 
     function applyRoleUI() {
       const canOperate = Boolean(currentUser) && !forceViewOnly &&
@@ -372,14 +384,9 @@
       document.querySelectorAll(".operator-only").forEach(n => n.classList.toggle("hidden", !canOperate));
     }
 
-    function ensureNode(nodeId) {
-      if (!fleet.has(nodeId)) {
-        fleet.set(nodeId, {
-          protocol: "netprobe", status: "unknown", relay: "OFF",
-          wifi: null, clients: [], lastPing: null, history: [], lastSeen: 0
-        });
-      }
-      return fleet.get(nodeId);
+    function ensureNode(id) {
+      if (!fleet.has(id)) fleet.set(id, { protocol:"netprobe", status:"unknown", relay:"OFF", wifi:null, clients:[], lastPing:null, lastSeen:0 });
+      return fleet.get(id);
     }
 
     function formatEntry(key, raw) {
@@ -387,53 +394,118 @@
       const channel = String(raw.channel || "event");
       const payload = raw.payload;
       const tsMs = Number(raw.receivedAt || raw.bridgeReceivedAt || Date.now());
-      const ts = new Date(tsMs).toLocaleString([], { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      let ok = true;
-      let summary = `${channel}: ${typeof payload === "string" ? payload : JSON.stringify(payload)}`;
+      const dateKey = toLocalDateKey(tsMs);
+      const ts = new Date(tsMs).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit", second:"2-digit" });
+      let ok = true, summary = `${channel}: ${typeof payload === "string" ? payload : JSON.stringify(payload)}`;
       if (channel === "ping" && payload && typeof payload === "object") {
         ok = payload.ok !== false;
-        summary = ok
-          ? `ping ${payload.target || "target"}: ${payload.rtt_ms} ms (${payload.est_wire_bytes ?? 0} B)`
-          : `ping ${payload.target || "target"}: TIMEOUT`;
+        const spd = calcSpeedKbps(payload).toFixed(1);
+        summary = ok ? `ping ${payload.target || "target"}: ${payload.rtt_ms} ms · ~${spd} kbps` : `ping ${payload.target || "target"}: TIMEOUT`;
       } else if (channel === "status") {
         ok = !String(payload).toLowerCase().includes("offline");
         summary = `status -> ${payload}`;
-      } else if (channel === "relay") {
-        summary = `relay -> ${payload}`;
-      }
-      return { key, nodeId, channel, payload, tsMs, ts, ok, summary };
+      } else if (channel === "relay") summary = `relay -> ${payload}`;
+      return { key, nodeId, channel, payload, tsMs, dateKey, ts, ok, summary };
     }
 
-    function renderLogs() {
+    function getFilteredLogs() {
       const filterNode = el("nodeFilter").value.trim().toLowerCase();
       const search = el("logSearch").value.trim().toLowerCase();
-      const items = [...logMap.values()]
+      const scope = el("dateScope").value;
+      const chosenDate = el("reportDate").value;
+      el("reportDateTitle").textContent = scope === "all" ? "All Dates" : (chosenDate || "Today");
+
+      return [...logMap.values()]
         .filter(e => {
           if (allowedNodes.length && !allowedNodes.includes(e.nodeId)) return false;
           if (filterNode && !e.nodeId.toLowerCase().includes(filterNode)) return false;
+          if (scope === "day" && chosenDate && e.dateKey !== chosenDate) return false;
           if (search && !`${e.nodeId} ${e.summary}`.toLowerCase().includes(search)) return false;
           return true;
         })
-        .sort((a, b) => b.tsMs - a.tsMs);
+        .sort((a, b) => a.tsMs - b.tsMs);
+    }
+
+    function renderReport() {
+      const items = getFilteredLogs();
+      const nodePings = items.filter(e => e.channel === "ping" && e.nodeId === selectedNode && e.payload && typeof e.payload === "object");
+      const okPings = nodePings.filter(e => e.payload.ok !== false);
+      const dropCount = nodePings.length - okPings.length;
+      const speeds = okPings.map(e => calcSpeedKbps(e.payload));
+      const rtts = okPings.map(e => Number(e.payload.rtt_ms || 0));
+      const volume = nodePings.reduce((acc, e) => acc + Number(e.payload.est_wire_bytes || 0), 0);
+
+      const avgSpeed = speeds.length ? (speeds.reduce((a,b)=>a+b,0)/speeds.length).toFixed(1) : "--";
+      const peakSpeed = speeds.length ? Math.max(...speeds).toFixed(1) : "--";
+      const avgRtt = rtts.length ? Math.round(rtts.reduce((a,b)=>a+b,0)/rtts.length) : "--";
+      const uptimePct = nodePings.length ? Math.round((okPings.length / nodePings.length) * 100) : "--";
+      const latest = nodePings[nodePings.length - 1]?.payload;
+
+      el("valAvgSpeed").textContent = speeds.length ? `${avgSpeed} kbps` : "-- kbps";
+      el("valPeakSpeed").textContent = speeds.length ? `Peak: ${peakSpeed} kbps` : "Peak: -- kbps";
+      el("valAvgRtt").textContent = rtts.length ? `${avgRtt} ms` : "-- ms";
+      el("valLatestRtt").textContent = latest ? `Latest: ${latest.ok === false ? "DROP" : latest.rtt_ms + " ms"}` : "Latest: --";
+      el("valUptimePct").textContent = nodePings.length ? `${uptimePct}%` : "--%";
+      el("valProbeCounts").textContent = `${okPings.length} OK / ${dropCount} DROP`;
+      el("valVolume").textContent = formatBytes(volume);
 
       el("logCountBadge").textContent = `${items.length} logs`;
       el("activityFeed").innerHTML = items.length
-        ? items.slice(0, 500).map(e =>
-            `<div class="log-item"><span><span class="tag ${e.ok ? 'tag-ok' : 'tag-err'}">${escapeHtml(e.nodeId)}</span> ${escapeHtml(e.summary)}</span><span class="kpi-sub">${escapeHtml(e.ts)}</span></div>`
+        ? [...items].reverse().slice(0, 400).map(e =>
+            `<div class="log-item"><span><span class="tag ${e.ok ? 'tag-ok' : 'tag-err'}">${escapeHtml(e.nodeId)}</span> ${escapeHtml(e.summary)}</span><span class="kpi-sub">${escapeHtml(e.dateKey)} ${escapeHtml(e.ts)}</span></div>`
           ).join("")
-        : `<div class="log-item" style="color:var(--muted);justify-content:center;">No matching persisted logs</div>`;
+        : `<div class="log-item" style="color:var(--muted);justify-content:center;">No logs recorded for this date</div>`;
+
+      drawSpeedGraph(nodePings);
     }
 
-    function rebuildNodeHistories() {
-      for (const node of fleet.values()) node.history = [];
-      const sorted = [...logMap.values()].sort((a, b) => a.tsMs - b.tsMs);
-      for (const e of sorted) {
-        if (e.channel === "ping" && e.payload && typeof e.payload === "object") {
-          const node = ensureNode(e.nodeId);
-          node.history.push({ ...e.payload, _tsMs: e.tsMs });
-          if (node.history.length > 200) node.history.shift();
-        }
+    function drawSpeedGraph(pings) {
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.round(rect.width));
+      canvas.height = Math.max(1, Math.round(rect.height));
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!pings.length) return;
+
+      const pad = { l: 44, r: 44, t: 16, b: 26 };
+      const w = canvas.width - pad.l - pad.r;
+      const h = canvas.height - pad.t - pad.b;
+
+      const speeds = pings.map(p => calcSpeedKbps(p.payload));
+      const rtts = pings.map(p => p.payload.ok === false ? 0 : Number(p.payload.rtt_ms || 0));
+      const maxSpeed = Math.max(10, ...speeds) * 1.15;
+      const maxRtt = Math.max(50, ...rtts) * 1.15;
+
+      // Grid baseline
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.t + (h / 4) * i;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + w, y); ctx.stroke();
       }
+
+      const xAt = (i) => pings.length === 1 ? pad.l + w / 2 : pad.l + (i / (pings.length - 1)) * w;
+
+      // Speed line (purple)
+      ctx.strokeStyle = "#a78bfa"; ctx.lineWidth = 2.2; ctx.beginPath();
+      speeds.forEach((v, i) => {
+        const y = pad.t + h - (v / maxSpeed) * h;
+        if (i === 0) ctx.moveTo(xAt(i), y); else ctx.lineTo(xAt(i), y);
+      });
+      ctx.stroke();
+
+      // Latency line (cyan)
+      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.8; ctx.beginPath();
+      rtts.forEach((v, i) => {
+        const y = pad.t + h - (v / maxRtt) * h;
+        if (i === 0) ctx.moveTo(xAt(i), y); else ctx.lineTo(xAt(i), y);
+      });
+      ctx.stroke();
+
+      // Axis labels
+      ctx.fillStyle = "#94a3b8"; ctx.font = "11px system-ui";
+      ctx.fillText(`${maxSpeed.toFixed(0)}k`, 4, pad.t + 10);
+      ctx.fillText(pings[0].ts, pad.l, canvas.height - 6);
+      ctx.fillText(pings[pings.length - 1].ts, Math.max(pad.l, canvas.width - pad.r - 48), canvas.height - 6);
     }
 
     function applyDeviceSnapshot(deviceId, d) {
@@ -445,189 +517,133 @@
       if (d.relay !== undefined) node.relay = typeof d.relay === "boolean" ? (d.relay ? "ON" : "OFF") : String(d.relay);
       if (d.wifi && typeof d.wifi === "object") node.wifi = d.wifi;
       if (d.clients && typeof d.clients === "object") node.clients = Array.isArray(d.clients.ap_clients) ? d.clients.ap_clients : [];
-      if (d.telemetry && typeof d.telemetry === "object") {
-        node.lastPing = d.telemetry;
-        if (d.telemetry.wifi) node.wifi = d.telemetry.wifi;
-      }
+      if (d.telemetry && typeof d.telemetry === "object") { node.lastPing = d.telemetry; if (d.telemetry.wifi) node.wifi = d.telemetry.wifi; }
     }
 
     function renderFleetGrid() {
       const filter = el("nodeFilter").value.trim().toLowerCase();
-      const entries = [...fleet.entries()].filter(([id]) => {
-        if (allowedNodes.length && !allowedNodes.includes(id)) return false;
-        if (filter && !id.toLowerCase().includes(filter)) return false;
-        return true;
-      });
+      const entries = [...fleet.entries()].filter(([id]) => (!allowedNodes.length || allowedNodes.includes(id)) && (!filter || id.toLowerCase().includes(filter)));
       el("fleetCount").textContent = `${entries.length} ${entries.length === 1 ? "device" : "devices"}`;
       el("fleetGrid").innerHTML = entries.length
         ? entries.map(([id, d]) => {
             const online = d.status === "online";
-            const rtt = d.lastPing ? (d.lastPing.ok ? `${d.lastPing.rtt_ms} ms` : "DROP") : "--";
-            const age = d.lastSeen ? `${Math.max(0, Math.round((Date.now() - d.lastSeen) / 1000))}s ago` : "--";
+            const spd = d.lastPing ? `${calcSpeedKbps(d.lastPing).toFixed(1)} kbps` : "--";
             return `<div class="node-tile ${id === selectedNode ? 'active' : ''}" data-node-id="${escapeHtml(id)}">
               <div class="row"><strong>${escapeHtml(id)}</strong><span class="tag ${online ? 'tag-ok' : 'tag-err'}">${escapeHtml(d.status)}</span></div>
-              <div class="kpi-sub" style="margin-top:0.35rem;">RTT: <strong>${escapeHtml(rtt)}</strong> · Clients: <strong>${d.clients.length}</strong></div>
-              <div class="kpi-sub">Relay: ${escapeHtml(d.relay)} · Seen ${escapeHtml(age)}</div>
+              <div class="kpi-sub" style="margin-top:0.35rem;">Speed: <strong>${escapeHtml(spd)}</strong> · Clients: <strong>${d.clients.length}</strong></div>
+              <div class="kpi-sub">Relay: ${escapeHtml(d.relay)}</div>
             </div>`;
           }).join("")
-        : `<div class="node-tile" style="color:var(--muted);">No matching devices found</div>`;
-
-      el("fleetGrid").querySelectorAll(".node-tile[data-node-id]").forEach(tile => {
-        tile.onclick = () => selectNode(tile.dataset.nodeId);
-      });
+        : `<div class="node-tile" style="color:var(--muted);">No matching devices</div>`;
+      el("fleetGrid").querySelectorAll(".node-tile[data-node-id]").forEach(t => { t.onclick = () => selectNode(t.dataset.nodeId); });
     }
 
-    function selectNode(id) {
-      selectedNode = id;
-      hiddenChartBefore = 0;
-      renderFleetGrid();
-      renderSelectedDetails();
-      drawChart();
-    }
+    function selectNode(id) { selectedNode = id; renderFleetGrid(); renderSelectedDetails(); renderReport(); }
 
     function renderSelectedDetails() {
       el("selectedNodeLabel").textContent = selectedNode;
       const d = fleet.get(selectedNode);
       if (!d) return;
       const w = d.wifi || {};
-      el("wifiSsid").textContent = w.ssid || "--";
-      el("wifiIp").textContent = w.ip || "--";
+      el("wifiSsid").textContent = w.ssid || "--"; el("wifiIp").textContent = w.ip || "--";
       el("wifiApIp").textContent = w.ap_ip || "--";
       el("wifiDns").textContent = w.dns ? `${w.dns} (${w.dns_mode || "AUTO"})` : "--";
       el("wifiCh").textContent = w.ch ? `CH ${w.ch}` : "CH --";
-      el("wifiHeap").textContent = typeof w.heap === "number" ? `${Math.round(w.heap / 1024)} KB` : "--";
+      el("wifiHeap").textContent = typeof w.heap === "number" ? `${Math.round(w.heap/1024)} KB` : "--";
       el("naptCodes").textContent = (typeof w.napt_init === "number") ? `init=${w.napt_init} en=${w.napt_en}` : "--";
       const naptOn = Boolean(w.napt || d.lastPing?.napt);
       el("naptBadge").textContent = naptOn ? "NAPT: ON" : "NAPT: OFF";
       el("naptBadge").className = "tag " + (naptOn ? "tag-ok" : "tag-err");
-
       const relayOn = String(d.relay).toUpperCase() === "ON";
       el("relayBadge").textContent = `RELAY: ${d.relay}`;
       el("relayBadge").className = "tag " + (relayOn ? "tag-ok" : "tag-err");
-
-      const p = d.lastPing;
-      el("valRtt").textContent = p ? (p.ok ? `${p.rtt_ms} ms` : "TIMEOUT") : "-- ms";
-      el("valTarget").textContent = `Target: ${p?.target || "--"}`;
-      el("valBytes").textContent = `${p?.est_wire_bytes ?? 0} B`;
-      el("valTotalBytes").textContent = `Total est: ${p?.total_wire_bytes ?? 0} B`;
-      el("valRssi").textContent = p ? `${p.rssi} dBm` : "-- dBm";
-      el("valCount").textContent = `Count: ${p?.ping_count ?? "--"} · ${p?.ping_bytes ?? "--"}B`;
-      el("valClients").textContent = String(d.clients.length);
-      el("valAge").textContent = d.lastSeen ? `Seen ${Math.round((Date.now() - d.lastSeen) / 1000)}s ago` : "Waiting...";
-    }
-
-    function drawChart() {
-      const rect = canvas.getBoundingClientRect();
-      canvas.width = Math.max(1, Math.round(rect.width));
-      canvas.height = Math.max(1, Math.round(rect.height));
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const hist = (fleet.get(selectedNode)?.history || []).filter(h => (h._tsMs || 0) >= hiddenChartBefore);
-      if (!hist.length) return;
-      const maxVal = Math.max(50, ...hist.map(x => x.ok ? x.rtt_ms : 0)) * 1.15;
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      hist.forEach((item, i) => {
-        const x = hist.length === 1 ? canvas.width / 2 : (i / (hist.length - 1)) * (canvas.width - 20) + 10;
-        const y = canvas.height - 16 - ((item.ok ? item.rtt_ms : maxVal) / maxVal) * (canvas.height - 32);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
+      el("valClients").textContent = `AP Clients: ${d.clients.length}`;
+      el("valRssi").textContent = d.lastPing ? `${d.lastPing.rssi} dBm` : "-- dBm";
+      el("valAge").textContent = d.lastSeen ? `Seen ${Math.max(0, Math.round((Date.now()-d.lastSeen)/1000))}s ago` : "Waiting...";
     }
 
     async function queueCommand(command) {
       if (!currentUser || !isOperator || !rootRef) return;
       const node = fleet.get(selectedNode);
-      const deviceId = el("nodeFilter").value.trim() || selectedNode;
       await rootRef.child("commands").push({
         protocol: node?.protocol === "iot" ? "iot" : "netprobe",
-        deviceId, command, state: "queued",
-        requestedBy: currentUser.email || currentUser.uid,
+        deviceId: el("nodeFilter").value.trim() || selectedNode,
+        command, state: "queued", requestedBy: currentUser.email || currentUser.uid,
         queuedAt: firebase.database.ServerValue.TIMESTAMP
       });
     }
-
     function applyPingConfig() {
       queueCommand(`PING_TARGET:${el("targetInput").value.trim() || "1.1.1.1"}`);
       queueCommand(`PING_COUNT:${Math.max(1, Math.min(10, Number(el("countInput").value) || 2))}`);
       queueCommand(`PING_BYTES:${Math.max(1, Math.min(1400, Number(el("bytesInput").value) || 32))}`);
       queueCommand(`INTERVAL:${Math.max(5, Math.min(3600, Number(el("intervalInput").value) || 15))}`);
     }
-
     function applyDnsConfig() {
-      const sel = el("dnsSelect").value;
-      const dns = sel === "CUSTOM" ? el("customDnsInput").value.trim() : sel;
+      const dns = el("dnsSelect").value === "CUSTOM" ? el("customDnsInput").value.trim() : el("dnsSelect").value;
       if (dns) queueCommand(`DNS:${dns}`);
     }
 
     function subscribeDbListeners() {
       detachDbListeners();
-      const limit = Number(el("logLimitSelect").value) || 1000;
+      const limit = Number(el("logLimitSelect").value) || 2000;
       devicesRef = rootRef.child("devices");
       logsQuery = rootRef.child("logs").orderByChild("receivedAt").limitToLast(limit);
 
       devicesRef.on("value", (snap) => {
-        el("dbBadge").textContent = "DB: live";
-        el("dbBadge").className = "tag tag-ok";
+        el("dbBadge").textContent = "DB: live"; el("dbBadge").className = "tag tag-ok";
         fleet.clear();
-        snap.forEach(child => applyDeviceSnapshot(child.key, child.val()));
+        snap.forEach(c => applyDeviceSnapshot(c.key, c.val()));
         if (!fleet.has(selectedNode) && fleet.size > 0) selectedNode = fleet.keys().next().value;
-        rebuildNodeHistories();
-        renderFleetGrid();
-        renderSelectedDetails();
-        drawChart();
-      }, () => {
-        el("dbBadge").textContent = "DB: denied";
-        el("dbBadge").className = "tag tag-err";
-      });
+        renderFleetGrid(); renderSelectedDetails(); renderReport();
+      }, () => { el("dbBadge").textContent = "DB: denied"; el("dbBadge").className = "tag tag-err"; });
 
       logsQuery.on("child_added", (snap) => {
-        const entry = formatEntry(snap.key, snap.val() || {});
-        logMap.set(snap.key, entry);
-        if (entry.channel === "ping" && entry.payload && typeof entry.payload === "object") {
-          const node = ensureNode(entry.nodeId);
-          node.history.push({ ...entry.payload, _tsMs: entry.tsMs });
-          if (node.history.length > 200) node.history.shift();
-          if (entry.nodeId === selectedNode) drawChart();
-        }
-        renderLogs();
+        logMap.set(snap.key, formatEntry(snap.key, snap.val() || {}));
+        renderReport();
       });
     }
 
     function detachDbListeners() {
-      if (devicesRef) devicesRef.off();
-      if (logsQuery) logsQuery.off();
-      devicesRef = null;
-      logsQuery = null;
+      if (devicesRef) devicesRef.off(); if (logsQuery) logsQuery.off();
+      devicesRef = null; logsQuery = null;
     }
 
+    el("csvBtn").onclick = () => {
+      const rows = [["date","time","node","channel","ok","rtt_ms","est_speed_kbps","est_wire_bytes"]];
+      for (const e of getFilteredLogs()) {
+        const p = (e.channel === "ping" && typeof e.payload === "object") ? e.payload : {};
+        rows.push([e.dateKey, e.ts, e.nodeId, e.channel, e.ok, p.rtt_ms ?? "", e.channel === "ping" ? calcSpeedKbps(p).toFixed(2) : "", p.est_wire_bytes ?? ""]);
+      }
+      const blob = new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `netprobe-report-${el("reportDate").value || "all"}.csv`;
+      a.click();
+    };
+
+    el("todayBtn").onclick = () => { el("dateScope").value = "day"; el("reportDate").value = toLocalDateKey(Date.now()); renderReport(); };
+    el("yesterdayBtn").onclick = () => { el("dateScope").value = "day"; el("reportDate").value = toLocalDateKey(Date.now() - 86400000); renderReport(); };
+    el("printBtn").onclick = () => window.print();
     el("loginBtn").onclick = async () => {
       el("authError").textContent = "";
       if (!auth && !initFirebaseIfConfigured()) return;
-      try {
-        await auth.signInWithEmailAndPassword(el("loginEmail").value.trim(), el("loginPass").value);
-      } catch (err) {
-        el("authError").textContent = err.message || "Sign-in failed.";
-      }
+      try { await auth.signInWithEmailAndPassword(el("loginEmail").value.trim(), el("loginPass").value); }
+      catch (err) { el("authError").textContent = err.message || "Sign-in failed."; }
     };
-
     el("logoutBtn").onclick = () => auth?.signOut();
     el("pingBtn").onclick = () => queueCommand("PING_NOW");
     el("logLimitSelect").onchange = () => { logMap.clear(); subscribeDbListeners(); };
-    el("nodeFilter").oninput = () => { renderFleetGrid(); renderLogs(); };
-    el("logSearch").oninput = renderLogs;
-    el("clearChartBtn").onclick = () => { hiddenChartBefore = Date.now(); drawChart(); };
-
+    el("nodeFilter").oninput = () => { renderFleetGrid(); renderReport(); };
+    el("reportDate").onchange = renderReport;
+    el("dateScope").onchange = renderReport;
+    el("logSearch").oninput = renderReport;
     el("shareViewBtn").onclick = async () => {
       const url = new URL(location.href);
       url.searchParams.set("view", "1");
+      url.searchParams.set("date", el("reportDate").value);
       url.searchParams.set("nodes", (allowedNodes.length ? allowedNodes : [selectedNode]).join(","));
-      try {
-        await navigator.clipboard.writeText(url.toString());
-        el("shareToast").textContent = "Viewer link copied (sign-in required)";
-      } catch {
-        el("shareToast").textContent = url.toString();
-      }
+      try { await navigator.clipboard.writeText(url.toString()); el("shareToast").textContent = "Viewer report link copied"; }
+      catch { el("shareToast").textContent = url.toString(); }
     };
 
     initFirebaseIfConfigured();
