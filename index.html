@@ -1,889 +1,95 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ESP8266 / ESP32 GitHub MQTT Controller</title>
-  <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ESP8266 NetProbe</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --input: #0f172a;
-      --border: #334155;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --err: #ef4444;
-    }
-    body {
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      margin: 0;
-      padding: 16px;
-    }
-    .wrap { max-width: 760px; margin: 0 auto; display: grid; gap: 14px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-    }
-    h1, h2 { margin: 0 0 10px; font-size: 1.15rem; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
-    label { display: block; font-size: 12px; color: var(--muted); margin-top: 8px; }
-    input, textarea, button {
-      width: 100%;
-      box-sizing: border-box;
-      padding: 10px;
-      margin-top: 4px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      font-size: 14px;
-    }
-    input, textarea { background: var(--input); color: var(--text); }
-    button {
-      background: var(--accent);
-      color: #0f172a;
-      font-weight: 700;
-      border: none;
-      cursor: pointer;
-    }
-    button.secondary { background: #475569; color: #fff; }
-    button.danger { background: var(--err); color: #fff; }
-    button.sm { width: auto; padding: 8px 12px; font-size: 12px; margin-top: 0; }
-    .btn-row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
-    .btn-row button { flex: 1 1 150px; }
-    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    .status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
-    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--err); }
-    .dot.ok { background: var(--ok); }
-    .check-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: pointer; }
-    .check-row input { width: auto; margin: 0; }
-    .metric-box { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
-    .metric { font-size: 1.3rem; font-weight: 700; }
-    .signal-svg { width: 34px; height: 26px; flex: 0 0 auto; }
-    .signal-bar { fill: #334155; transition: fill 0.25s; }
-    .bar-track {
-      background: var(--input);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      height: 10px;
-      margin-top: 8px;
-      overflow: hidden;
-    }
-    .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.3s, background 0.3s; }
-    .email-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
-    .email-row input { margin-top: 0; flex: 1; }
-    .circle-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 12px;
-      margin-top: 12px;
-    }
-    @media (max-width: 520px) { .circle-grid { grid-template-columns: repeat(2, 1fr); } }
-    .circle-card {
-      background: var(--input);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px 8px;
-      display: grid;
-      justify-items: center;
-      gap: 8px;
-    }
-    .circle-meter {
-      --pct: 0%;
-      --ring: var(--accent);
-      width: 72px;
-      height: 72px;
-      border-radius: 50%;
-      background: conic-gradient(var(--ring) var(--pct), #1e293b 0);
-      display: grid;
-      place-items: center;
-      position: relative;
-    }
-    .circle-meter::before {
-      content: "";
-      width: 54px;
-      height: 54px;
-      border-radius: 50%;
-      background: var(--input);
-      border: 1px solid var(--border);
-    }
-    .circle-meter span {
-      position: absolute;
-      font-size: 12px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      color: var(--text);
-    }
-    .circle-label { font-size: 12px; color: var(--muted); font-weight: 600; }
-    pre {
-      background: #020617;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px;
-      max-height: 240px;
-      overflow: auto;
-      font-size: 12px;
-      white-space: pre-wrap;
-      margin: 0;
-    }
-    .note { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+    body { font-family: system-ui, sans-serif; max-width: 780px; margin: 2rem auto; padding: 0 1rem; background: #0f172a; color: #e2e8f0; }
+    .row { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .75rem; }
+    input, button { padding: .55rem .75rem; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; }
+    button { cursor: pointer; background: #2563eb; border-color: #2563eb; }
+    .badge { padding: .25rem .6rem; border-radius: 999px; font-size: .85rem; font-weight: 600; }
+    .on { background: #14532d; color: #86efac; }
+    .off { background: #450a0a; color: #fca5a5; }
+    canvas { width: 100%; height: 220px; background: #020617; border: 1px solid #1e293b; border-radius: 8px; }
+    pre { background: #020617; padding: .75rem; border-radius: 8px; overflow: auto; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="card">
-      <div class="top-bar">
-        <div>
-          <h1>ESP8266 / ESP32 MQTT Controller</h1>
-          <div class="status">
-            <span id="dot" class="dot"></span>
-            <span id="connText">Disconnected</span>
-          </div>
-        </div>
-        <div style="text-align:right;">
-          <div class="note" style="margin:0;">Connected MQTT Users / Clients</div>
-          <div id="clientCount" class="metric" style="color:var(--accent);">0</div>
-        </div>
-      </div>
-      <div class="btn-row" style="margin-top:12px;">
-        <button id="installAppBtn" type="button" style="display:none;">Install in Chrome</button>
-        <button id="enableNotifBtn" type="button" class="secondary">Enable Notifications</button>
-        <button id="testNotifBtn" type="button" class="secondary">Test Pop-Up</button>
-      </div>
-      <label class="check-row note">
-        <input id="esp32SignalNotif" type="checkbox" checked />
-        Pop up notifications when ESP32 receives signal/telemetry (60s cooldown)
-      </label>
-      <label class="check-row note">
-        <input id="allLogsNotif" type="checkbox" />
-        Pop up Chrome notifications for ALL logs (skips 5s telemetry, PONG &amp; connect status)
-      </label>
-      <div class="note">
-        Settings &amp; FormSubmit quota guards persist in <code>localStorage</code>.
-      </div>
-    </div>
+  <h2>ESP8266 NetProbe <span id="statusBadge" class="badge off">offline</span></h2>
 
-    <div class="card">
-      <div class="top-bar">
-        <h2 style="margin:0;">Live Circle Meters</h2>
-        <button id="clearBtn" type="button" class="danger sm">Reset Meters</button>
-      </div>
-      <div class="circle-grid">
-        <div class="circle-card">
-          <div id="cmSignal" class="circle-meter" style="--pct:0%;--ring:var(--accent);"><span>--%</span></div>
-          <div class="circle-label">Signal</div>
-        </div>
-        <div class="circle-card">
-          <div id="cmSpeed" class="circle-meter" style="--pct:0%;--ring:var(--ok);"><span>-- ms</span></div>
-          <div class="circle-label">Speed</div>
-        </div>
-        <div class="circle-card">
-          <div id="cmRelay" class="circle-meter" style="--pct:0%;--ring:#a78bfa;"><span>0 B</span></div>
-          <div class="circle-label">Relay</div>
-        </div>
-        <div class="circle-card">
-          <div id="cmAlert" class="circle-meter" style="--pct:0%;--ring:var(--err);"><span>0</span></div>
-          <div class="circle-label">Alerts</div>
-        </div>
-      </div>
-      <div class="btn-row" style="margin-top:12px;">
-        <button id="toggleLogBtn" type="button" class="secondary">Show Logs</button>
-        <button id="copyLogBtn" type="button" class="secondary" style="display:none;">Copy Logs</button>
-      </div>
-      <div id="logDrawer" style="display:none;margin-top:10px;">
-        <pre id="log"></pre>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>ESP Wi-Fi &amp; Network Speed</h2>
-      <div class="row">
-        <div>
-          <div class="note">Wi-Fi Strength</div>
-          <div class="metric-box">
-            <svg id="signalIcon" class="signal-svg" viewBox="0 0 36 28" aria-label="Wi-Fi signal strength">
-              <rect class="signal-bar" data-level="1" x="2" y="20" width="5" height="6" rx="1.5" />
-              <rect class="signal-bar" data-level="2" x="10" y="15" width="5" height="11" rx="1.5" />
-              <rect class="signal-bar" data-level="3" x="18" y="9" width="5" height="17" rx="1.5" />
-              <rect class="signal-bar" data-level="4" x="26" y="3" width="5" height="23" rx="1.5" />
-            </svg>
-            <div id="wifiVal" class="metric">-- dBm (--%)</div>
-          </div>
-          <div class="bar-track"><div id="wifiBar" class="bar-fill"></div></div>
-        </div>
-        <div>
-          <div class="note">MQTT Speed (Round-Trip Latency)</div>
-          <div id="speedVal" class="metric">-- ms</div>
-          <div class="note" id="netMeta">Waiting for telemetry...</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Broker &amp; Topics</h2>
-      <div class="row">
-        <div>
-          <label for="host">WSS Broker Host</label>
-          <input id="host" value="z0710612.aka.ap-southeast-1.emqxsl.com" />
-        </div>
-        <div>
-          <label for="port">WSS Port</label>
-          <input id="port" type="number" value="8084" />
-        </div>
-      </div>
-      <div class="row">
-        <div>
-          <label for="path">WebSocket Path</label>
-          <input id="path" value="/mqtt" />
-        </div>
-        <div>
-          <label for="clientId">Client ID</label>
-          <input id="clientId" value="" placeholder="auto-generated" />
-        </div>
-      </div>
-      <div class="row">
-        <div>
-          <label for="user">MQTT Username</label>
-          <input id="user" autocomplete="username" />
-        </div>
-        <div>
-          <label for="pass">MQTT Password</label>
-          <input id="pass" type="password" autocomplete="current-password" />
-        </div>
-      </div>
-      <div class="row">
-        <div>
-          <label for="topicFwd">Forward Topic (Publish)</label>
-          <input id="topicFwd" value="iot/esp8266/forward" />
-        </div>
-        <div>
-          <label for="topicStatus">ESP8266 Status Topic (Subscribe)</label>
-          <input id="topicStatus" value="iot/esp8266/status" />
-        </div>
-      </div>
-      <div class="row">
-        <div>
-          <label for="topicEsp32Status">ESP32 Status Topic (Subscribe)</label>
-          <input id="topicEsp32Status" value="iot/esp32/status" />
-        </div>
-        <div></div>
-      </div>
-      <div class="btn-row">
-        <button id="connectBtn" type="button">Connect</button>
-        <button id="disconnectBtn" type="button" class="secondary">Disconnect</button>
-        <button id="resetClientsBtn" type="button" class="secondary">Reset Client Tracker</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Forward Text &amp; Controls</h2>
-      <label for="payload">Message</label>
-      <textarea id="payload" rows="3" placeholder="Type text, PING, or REBOOT..."></textarea>
-      <div class="btn-row">
-        <button id="sendBtn" type="button">Publish Text</button>
-        <button id="pingBtn" type="button" class="secondary">Send PING</button>
-        <button id="rebootBtn" type="button" class="danger">Reboot Device</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Rate-Safe FormSubmit Alerts</h2>
-      <div class="row">
-        <div>
-          <label for="fsEmail">Recipient Email</label>
-          <div class="email-row">
-            <input id="fsEmail" type="email" placeholder="you@example.com" />
-            <button id="fsDeleteEmailBtn" type="button" class="danger sm" title="Delete saved email">Delete Email</button>
-          </div>
-        </div>
-        <div>
-          <label for="fsCooldown">Cooldown (seconds, min 60)</label>
-          <input id="fsCooldown" type="number" value="900" min="60" />
-        </div>
-      </div>
-      <div class="row">
-        <div>
-          <label for="fsMaxDay">Max Sends / Day (client guard)</label>
-          <input id="fsMaxDay" type="number" value="1" min="0" max="50" />
-        </div>
-        <div>
-          <label for="fsMaxMonth">Max Sends / Month (client guard)</label>
-          <input id="fsMaxMonth" type="number" value="12" min="0" max="500" />
-        </div>
-      </div>
-      <label class="check-row note">
-        <input id="fsEnabled" type="checkbox" />
-        Auto-email ONLY critical alerts (<code>online:false</code> or <code>status:rebooting</code>)
-      </label>
-      <div class="btn-row">
-        <button id="fsFlushBtn" type="button" class="secondary">Send Digest Now</button>
-        <button id="fsTestBtn" type="button" class="secondary">Send Test Report</button>
-      </div>
-      <div class="note" id="fsStatus">Idle | Queued: 0 | Used: 0/day, 0/month</div>
-    </div>
+  <div class="row">
+    <input id="nodeId" value="esp8266-probe-01" placeholder="node_id" />
+    <input id="user" placeholder="MQTT username" />
+    <input id="pass" type="password" placeholder="MQTT password" />
+    <button id="connectBtn">Connect</button>
+    <button id="pingBtn">PING_NOW</button>
   </div>
 
-  <script>
-    const STORAGE_KEY = "esp8266_gh_mqtt_cfg_v11";
-    const FS_STATE_KEY = "esp8266_fs_quota_v1";
-    const LOG_OPEN_KEY = "esp8266_show_logs_v1";
-    const STALE_CLIENT_MS = 30000;
-    const SIGNAL_NOTIF_COOLDOWN_MS = 60000;
-    const MAX_QUEUE = 20;
+  <canvas id="chart" width="760" height="220"></canvas>
+  <pre id="latest">Waiting for telemetry...</pre>
 
+  <script>
+    const BROKER_WSS = "wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt";
+    const STORAGE_KEY = "netprobe_history_v1";
     let client = null;
-    let browserConnected = false;
-    let swReg = null;
-    let deferredInstallPrompt = null;
-    let alertCount = 0;
-    let lastSignalNotifAt = 0;
-    const seenClients = new Map();
-    const pendingDigest = [];
+    let history = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
 
     const el = (id) => document.getElementById(id);
-    const textFields = [
-      "host", "port", "path", "clientId", "user", "pass",
-      "topicFwd", "topicStatus", "topicEsp32Status",
-      "fsEmail", "fsCooldown", "fsMaxDay", "fsMaxMonth"
-    ];
 
-    function dayKey(d = new Date()) {
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    }
-
-    function monthKey(d = new Date()) {
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    }
-
-    function loadFsState() {
-      const today = dayKey();
-      const month = monthKey();
-      try {
-        const s = JSON.parse(localStorage.getItem(FS_STATE_KEY) || "{}");
-        return {
-          lastSentAt: Number(s.lastSentAt) || 0,
-          backoffUntil: Number(s.backoffUntil) || 0,
-          dayKey: today,
-          dayCount: s.dayKey === today ? (Number(s.dayCount) || 0) : 0,
-          monthKey: month,
-          monthCount: s.monthKey === month ? (Number(s.monthCount) || 0) : 0
-        };
-      } catch (_) {
-        return { lastSentAt: 0, backoffUntil: 0, dayKey: today, dayCount: 0, monthKey: month, monthCount: 0 };
-      }
-    }
-
-    function saveFsState(state) {
-      localStorage.setItem(FS_STATE_KEY, JSON.stringify(state));
-    }
-
-    function updateFsStatus(prefix = "") {
-      const s = loadFsState();
-      const maxDay = Math.max(0, Number(el("fsMaxDay").value) || 0);
-      const maxMonth = Math.max(0, Number(el("fsMaxMonth").value) || 0);
-      const now = Date.now();
-      const backoffNote = now < s.backoffUntil
-        ? ` | Backoff: ${Math.ceil((s.backoffUntil - now) / 60000)}m`
-        : "";
-      const head = prefix ? `${prefix} | ` : "";
-      el("fsStatus").textContent =
-        `${head}Queued: ${pendingDigest.length}/${MAX_QUEUE} | Used: ${s.dayCount}/${maxDay} day, ${s.monthCount}/${maxMonth} mo${backoffNote}`;
-    }
-
-    function setLogsVisible(visible, persist = true) {
-      el("logDrawer").style.display = visible ? "block" : "none";
-      el("toggleLogBtn").textContent = visible ? "Hide Logs" : "Show Logs";
-      el("copyLogBtn").style.display = visible ? "inline-block" : "none";
-      if (visible) el("log").scrollTop = el("log").scrollHeight;
-      if (persist) localStorage.setItem(LOG_OPEN_KEY, visible ? "1" : "0");
-    }
-
-    function setCircle(id, pct, text, color) {
-      const node = el(id);
-      const safe = Math.max(0, Math.min(100, Number(pct) || 0));
-      node.style.setProperty("--pct", `${safe}%`);
-      if (color) node.style.setProperty("--ring", color);
-      node.querySelector("span").textContent = text;
-    }
-
-    function showDeviceNotification(title, body, tag = "esp-alert") {
-      if (!("Notification" in window) || Notification.permission !== "granted") return;
-      const opts = { body, tag, renotify: true };
-      if (swReg && swReg.showNotification) {
-        swReg.showNotification(title, opts).catch(() => {
-          try { new Notification(title, opts); } catch (_) {}
-        });
-      } else {
-        try { new Notification(title, opts); } catch (_) {}
-      }
-    }
-
-    function logLine(text) {
-      const ts = new Date().toLocaleTimeString();
-      el("log").textContent += `[${ts}] ${text}\n`;
-      el("log").scrollTop = el("log").scrollHeight;
-
-      const isTelemetry = text.includes('"type":"telemetry"') || text.includes('"type":"signal"');
-      const isPong = text.includes("PONG:");
-      const isSelfStatus = text.startsWith("MQTT connected") || text.startsWith("Subscribed to") || text.startsWith("[PWA]");
-
-      if (el("allLogsNotif") && el("allLogsNotif").checked && !isTelemetry && !isPong && !isSelfStatus) {
-        showDeviceNotification("MQTT Log", text, `mqtt-log-${Date.now()}`);
-      }
-
-      if (isTelemetry) {
-        try {
-          const d = JSON.parse(text.slice(text.indexOf("{")));
-          const rssi = Number(d.rssi);
-          const pct = d.signal !== undefined
-            ? Math.max(0, Math.min(100, Number(d.signal) || 0))
-            : Math.max(0, Math.min(100, 2 * (rssi + 100)));
-          const color = pct >= 70 ? "var(--ok)" : (pct >= 40 ? "var(--warn)" : "var(--err)");
-          setCircle("cmSignal", pct, `${pct}%`, color);
-        } catch (_) {}
-        return;
-      }
-
-      if (isPong) {
-        const sent = Number(text.split("PONG:")[1]);
-        const rtt = Number.isFinite(sent) && sent > 0 ? Math.max(0, Date.now() - sent) : null;
-        const pct = rtt === null ? 50 : Math.max(5, Math.min(100, 100 - Math.min(95, rtt / 10)));
-        setCircle("cmSpeed", pct, rtt === null ? "OK" : `${rtt} ms`, "var(--ok)");
-        return;
-      }
-
-      if (text.includes('"status":"rebooting"') || text.includes('"online":false') || text.includes("[ERR]") || text.includes("[FS ERR]")) {
-        alertCount += 1;
-        setCircle("cmAlert", Math.min(100, alertCount * 20), String(alertCount), "var(--err)");
-        return;
-      }
-
-      if (text.includes("FWD:") || text.includes("[TX ")) {
-        const bytes = text.length;
-        const pct = Math.min(100, Math.round((bytes / 512) * 100));
-        setCircle("cmRelay", pct, `${bytes} B`, "#a78bfa");
-      }
-    }
-
-    function setConnected(ok, text) {
-      browserConnected = ok;
-      el("dot").classList.toggle("ok", ok);
-      el("connText").textContent = text;
-      renderClientCount();
-    }
-
-    function renderClientCount() {
-      const now = Date.now();
-      for (const [id, lastSeen] of seenClients.entries()) {
-        if (now - lastSeen > STALE_CLIENT_MS) seenClients.delete(id);
-      }
-      el("clientCount").textContent = String(seenClients.size + (browserConnected ? 1 : 0));
-    }
-
-    function updateSignalUI(d) {
-      const rssi = Number(d.rssi);
-      const pct = d.signal !== undefined
-        ? Math.max(0, Math.min(100, Number(d.signal) || 0))
-        : Math.max(0, Math.min(100, 2 * (rssi + 100)));
-      const color = pct >= 70 ? "var(--ok)" : (pct >= 40 ? "var(--warn)" : "var(--err)");
-      const activeBars = pct === 0 ? 0 : pct < 25 ? 1 : pct < 50 ? 2 : pct < 75 ? 3 : 4;
-
-      el("wifiVal").textContent = `${Number.isNaN(rssi) ? "--" : rssi} dBm (${pct}%)`;
-      el("wifiBar").style.width = `${pct}%`;
-      el("wifiBar").style.background = color;
-
-      document.querySelectorAll("#signalIcon .signal-bar").forEach((bar) => {
-        const lvl = Number(bar.dataset.level);
-        bar.style.fill = lvl <= activeBars ? color : "#334155";
+    function drawChart() {
+      const c = el("chart"), ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, c.width, c.height);
+      if (!history.length) return;
+      const maxRtt = Math.max(100, ...history.map(h => h.rtt_ms > 0 ? h.rtt_ms : 0));
+      history.forEach((h, i) => {
+        const x = (i / Math.max(1, history.length - 1)) * (c.width - 20) + 10;
+        const val = h.ok ? h.rtt_ms : maxRtt;
+        const y = c.height - 15 - (val / maxRtt) * (c.height - 35);
+        ctx.fillStyle = h.ok ? "#38bdf8" : "#f87171";
+        ctx.fillRect(x - 3, y, 6, c.height - 15 - y);
       });
-
-      el("netMeta").textContent =
-        `Device: ${d.device || "--"} | IP: ${d.ip || "--"} | Heap: ${d.heap ?? "--"} B | Up: ${d.uptime ?? 0}s`;
     }
 
-    function loadConfig() {
-      try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-        textFields.forEach((k) => {
-          if (saved[k] !== undefined && saved[k] !== "") el(k).value = saved[k];
-        });
-        if (typeof saved.fsEnabled === "boolean") el("fsEnabled").checked = saved.fsEnabled;
-        if (typeof saved.esp32SignalNotif === "boolean") el("esp32SignalNotif").checked = saved.esp32SignalNotif;
-        if (typeof saved.allLogsNotif === "boolean") el("allLogsNotif").checked = saved.allLogsNotif;
-      } catch (_) {}
-
-      if (!el("clientId").value.trim()) {
-        el("clientId").value = "gh-web-" + Math.random().toString(16).slice(2, 8);
-      }
-      setLogsVisible(localStorage.getItem(LOG_OPEN_KEY) === "1", false);
-      renderClientCount();
-      updateFsStatus("Idle");
-    }
-
-    function saveConfig() {
-      const cfg = {
-        fsEnabled: el("fsEnabled").checked,
-        esp32SignalNotif: el("esp32SignalNotif").checked,
-        allLogsNotif: el("allLogsNotif").checked
-      };
-      textFields.forEach((k) => { cfg[k] = el(k).value.trim(); });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
-      return cfg;
-    }
-
-    function isCriticalAlert(text) {
-      return text.includes('"status":"rebooting"') || text.includes('"online":false');
-    }
-
-    function handleEspPopups(topic, text) {
-      const isEsp32 = topic.toLowerCase().includes("esp32") || text.toLowerCase().includes("esp32");
-
-      if (text.startsWith("FWD:")) {
-        const msg = text.slice(4).trim();
-        showDeviceNotification(
-          isEsp32 ? "ESP32 Text Received" : "ESP8266 Text Received",
-          msg || "(empty text)",
-          `esp-text-${Date.now()}`
-        );
-        return;
-      }
-
-      if (isCriticalAlert(text)) {
-        showDeviceNotification(
-          isEsp32 ? "ESP32 Critical Alert" : "ESP8266 Critical Alert",
-          text,
-          `esp-crit-${Date.now()}`
-        );
-        return;
-      }
-
-      if (isEsp32 && el("esp32SignalNotif").checked && (text.includes('"type":"signal"') || text.includes('"type":"telemetry"'))) {
-        const now = Date.now();
-        if (now - lastSignalNotifAt < SIGNAL_NOTIF_COOLDOWN_MS) return;
-        lastSignalNotifAt = now;
-        try {
-          const d = JSON.parse(text.slice(text.indexOf("{")));
-          showDeviceNotification(
-            "ESP32 Signal Received",
-            `RSSI ${d.rssi ?? "--"} dBm from ${d.device || "esp32"}`,
-            "esp32-signal"
-          );
-        } catch (_) {
-          showDeviceNotification("ESP32 Signal Received", text, "esp32-signal");
-        }
-      }
-    }
-
-    async function flushFormSubmit(reason = "alert", forceManual = false) {
-      const email = el("fsEmail").value.trim();
-      if (!email) {
-        logLine("[FS WARN] Set a FormSubmit recipient email first");
-        return;
-      }
-
-      const state = loadFsState();
-      const now = Date.now();
-      const cooldownSec = Math.max(60, Number(el("fsCooldown").value) || 900);
-      const maxDay = Math.max(0, Number(el("fsMaxDay").value) || 0);
-      const maxMonth = Math.max(0, Number(el("fsMaxMonth").value) || 0);
-
-      if (!forceManual && now < state.backoffUntil) {
-        updateFsStatus("Rate-limited");
-        return;
-      }
-      if (!forceManual && now - state.lastSentAt < cooldownSec * 1000) {
-        const left = Math.ceil((cooldownSec * 1000 - (now - state.lastSentAt)) / 1000);
-        updateFsStatus(`Cooldown ${left}s`);
-        return;
-      }
-      if (!forceManual && (state.dayCount >= maxDay || state.monthCount >= maxMonth)) {
-        updateFsStatus("Quota guard reached");
-        logLine("[FS SKIP] Daily or monthly client guard reached");
-        return;
-      }
-
-      const items = reason === "test"
-        ? [`[${new Date().toISOString()}] Manual test report from GitHub Pages`]
-        : pendingDigest.splice(0, pendingDigest.length);
-
-      if (!items.length) {
-        updateFsStatus("Nothing queued");
-        return;
-      }
-
-      const endpoint = `https://formsubmit.co/ajax/${encodeURIComponent(email)}`;
-      const body = {
-        _subject: `ESP Alert (${reason}, ${items.length} events)`,
-        _template: "table",
-        device_client_id: el("clientId").value.trim(),
-        broker_host: el("host").value.trim(),
-        events: items.join("\n"),
-        sent_at: new Date().toISOString()
-      };
-
-      updateFsStatus("Sending...");
-      try {
-        const res = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "Accept": "application/json" },
-          body: JSON.stringify(body)
-        });
-        const data = await res.json().catch(() => ({}));
-
-        if (res.status === 429 || /rate limit/i.test(String(data.message || ""))) {
-          state.backoffUntil = Date.now() + 20 * 60 * 1000;
-          saveFsState(state);
-          if (reason !== "test") pendingDigest.unshift(...items.slice(0, MAX_QUEUE));
-          updateFsStatus("429 backoff");
-          logLine("[FS ERR] Rate limit hit; backed off 20m");
-          return;
-        }
-        if (!res.ok || data.success === "false") {
-          throw new Error(data.message || `HTTP ${res.status}`);
-        }
-
-        state.lastSentAt = Date.now();
-        state.dayCount += 1;
-        state.monthCount += 1;
-        saveFsState(state);
-
-        updateFsStatus(`Sent ${new Date().toLocaleTimeString()}`);
-        logLine(`[FS OK] Sent ${items.length} event(s) to ${email}`);
-      } catch (err) {
-        if (reason !== "test") pendingDigest.unshift(...items.slice(0, MAX_QUEUE));
-        updateFsStatus(`Error: ${err.message}`);
-        logLine(`[FS ERR] ${err.message}`);
-      }
-    }
-
-    function trackClientFromPayload(text) {
-      if (!text.startsWith("{")) return null;
-      try {
-        const data = JSON.parse(text);
-        if (!data.device) return null;
-        if (data.online === false || data.status === "rebooting") {
-          seenClients.delete(data.device);
-        } else {
-          seenClients.set(data.device, Date.now());
-        }
-        renderClientCount();
-        return data;
-      } catch (_) {
-        return null;
-      }
-    }
-
-    function connectMqtt() {
-      const cfg = saveConfig();
-      if (client) {
-        client.end(true);
-        client = null;
-      }
-
-      const cleanPath = cfg.path.startsWith("/") ? cfg.path : "/" + cfg.path;
-      const url = `wss://${cfg.host}:${cfg.port}${cleanPath}`;
-      setConnected(false, `Connecting to ${url}...`);
-      logLine(`Connecting to ${url}`);
-
-      client = mqtt.connect(url, {
-        clientId: cfg.clientId,
-        username: cfg.user || undefined,
-        password: cfg.pass || undefined,
-        clean: true,
-        reconnectPeriod: 4000,
-        connectTimeout: 10000
+    el("connectBtn").onclick = () => {
+      const nodeId = el("nodeId").value.trim();
+      if (client) client.end(true);
+      client = mqtt.connect(BROKER_WSS, {
+        clientId: "web-" + Math.random().toString(16).slice(2, 8),
+        username: el("user").value || undefined,
+        password: el("pass").value || undefined,
+        clean: true
       });
 
       client.on("connect", () => {
-        setConnected(true, `Connected (${cfg.clientId})`);
-        logLine("MQTT connected");
-        const topics = [cfg.topicStatus, cfg.topicEsp32Status].filter(Boolean);
-        client.subscribe(topics, { qos: 1 }, (err) => {
-          if (err) logLine(`Subscribe error: ${err.message}`);
-          else logLine(`Subscribed to ${topics.join(", ")}`);
-        });
+        client.subscribe([`netprobe/${nodeId}/status`, `netprobe/${nodeId}/ping`]);
       });
 
-      client.on("message", (topic, message) => {
-        const text = message.toString();
-        logLine(`[RX ${topic}] ${text}`);
-        handleEspPopups(topic, text);
-
-        if (text.startsWith("PONG:")) {
-          const sent = Number(text.slice(5));
-          if (!Number.isNaN(sent) && sent > 0) {
-            el("speedVal").textContent = `${Math.max(0, Date.now() - sent)} ms`;
-          }
-          return;
-        }
-
-        const parsed = trackClientFromPayload(text);
-        if (parsed && (parsed.type === "telemetry" || parsed.type === "signal")) {
-          updateSignalUI(parsed);
-          return;
-        }
-
-        const statusTopics = [
-          el("topicStatus").value.trim() || "iot/esp8266/status",
-          el("topicEsp32Status").value.trim() || "iot/esp32/status"
-        ];
-        if (el("fsEnabled").checked && statusTopics.includes(topic) && isCriticalAlert(text)) {
-          pendingDigest.push(`[${new Date().toISOString()}] [${topic}] ${text}`);
-          if (pendingDigest.length > MAX_QUEUE) pendingDigest.shift();
-          flushFormSubmit(text.includes('"status":"rebooting"') ? "reboot" : "offline", false);
+      client.on("message", (topic, buf) => {
+        const text = buf.toString();
+        if (topic.endsWith("/status")) {
+          const online = text === "online";
+          el("statusBadge").textContent = text;
+          el("statusBadge").className = "badge " + (online ? "on" : "off");
+        } else if (topic.endsWith("/ping")) {
+          const data = JSON.parse(text);
+          history.push(data);
+          history = history.slice(-60);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+          el("latest").textContent = JSON.stringify(data, null, 2);
+          drawChart();
         }
       });
+    };
 
-      client.on("reconnect", () => setConnected(false, "Reconnecting..."));
-      client.on("error", (err) => logLine(`[ERR] ${err.message || err}`));
-      client.on("close", () => setConnected(false, "Disconnected"));
-    }
+    el("pingBtn").onclick = () => {
+      const nodeId = el("nodeId").value.trim();
+      if (client && client.connected) client.publish(`netprobe/${nodeId}/cmd`, "PING_NOW");
+    };
 
-    function publishText(msg, retain = false) {
-      const topic = el("topicFwd").value.trim() || "iot/esp8266/forward";
-      if (!client || !client.connected) {
-        logLine("[WARN] Not connected to MQTT broker");
-        return;
-      }
-      client.publish(topic, msg, { qos: 1, retain }, (err) => {
-        if (err) logLine(`[TX ERR] ${err.message}`);
-        else logLine(`[TX ${topic}] ${msg}`);
-      });
-    }
-
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").then((reg) => {
-        swReg = reg;
-        logLine("[PWA] Service worker registered");
-      }).catch((err) => logLine(`[PWA ERR] ${err.message}`));
-    }
-
-    window.addEventListener("beforeinstallprompt", (e) => {
-      e.preventDefault();
-      deferredInstallPrompt = e;
-      el("installAppBtn").style.display = "block";
-    });
-
-    el("installAppBtn").addEventListener("click", async () => {
-      if (!deferredInstallPrompt) return;
-      deferredInstallPrompt.prompt();
-      await deferredInstallPrompt.userChoice;
-      deferredInstallPrompt = null;
-      el("installAppBtn").style.display = "none";
-    });
-
-    el("enableNotifBtn").addEventListener("click", async () => {
-      if (!("Notification" in window)) {
-        logLine("[NOTIF] Not supported in this browser");
-        return;
-      }
-      const perm = await Notification.requestPermission();
-      el("enableNotifBtn").textContent = perm === "granted" ? "Notifications On" : "Notifications Blocked";
-      logLine(`[NOTIF] Permission: ${perm}`);
-    });
-
-    el("testNotifBtn").addEventListener("click", async () => {
-      if (!("Notification" in window)) return;
-      if (Notification.permission === "default") await Notification.requestPermission();
-      if (Notification.permission !== "granted") {
-        logLine("[NOTIF] Blocked by Chrome/OS");
-        return;
-      }
-      showDeviceNotification("ESP Test Pop-Up", "Chrome notification pipeline is working", `esp-test-${Date.now()}`);
-    });
-
-    el("toggleLogBtn").addEventListener("click", () => {
-      const isOpen = el("logDrawer").style.display !== "none";
-      setLogsVisible(!isOpen, true);
-    });
-
-    el("copyLogBtn").addEventListener("click", async () => {
-      const text = el("log").textContent || "";
-      if (!text) return;
-      try {
-        await navigator.clipboard.writeText(text);
-        el("copyLogBtn").textContent = "Copied!";
-        setTimeout(() => { el("copyLogBtn").textContent = "Copy Logs"; }, 1200);
-      } catch (_) {
-        logLine("[WARN] Clipboard copy blocked in this browser");
-      }
-    });
-
-    el("connectBtn").addEventListener("click", connectMqtt);
-    el("disconnectBtn").addEventListener("click", () => {
-      if (client) {
-        client.end(true);
-        client = null;
-      }
-      setConnected(false, "Disconnected");
-      logLine("Disconnected by user");
-    });
-
-    el("resetClientsBtn").addEventListener("click", () => {
-      seenClients.clear();
-      renderClientCount();
-      logLine("Cleared tracked remote MQTT clients");
-    });
-
-    el("sendBtn").addEventListener("click", () => {
-      const msg = el("payload").value;
-      if (!msg.trim()) return;
-      publishText(msg, false);
-      el("payload").value = "";
-    });
-
-    el("pingBtn").addEventListener("click", () => publishText(`PING:${Date.now()}`, false));
-
-    el("rebootBtn").addEventListener("click", () => {
-      if (!confirm("Reboot the connected device now?")) return;
-      publishText("REBOOT", false);
-    });
-
-    el("fsDeleteEmailBtn").addEventListener("click", () => {
-      el("fsEmail").value = "";
-      saveConfig();
-      updateFsStatus("Saved email deleted");
-      logLine("[FS] Deleted FormSubmit recipient email");
-    });
-
-    el("fsFlushBtn").addEventListener("click", () => {
-      saveConfig();
-      flushFormSubmit("digest", true);
-    });
-
-    el("fsTestBtn").addEventListener("click", () => {
-      saveConfig();
-      flushFormSubmit("test", true);
-    });
-
-    ["fsEnabled", "esp32SignalNotif", "allLogsNotif", "fsCooldown", "fsMaxDay", "fsMaxMonth"].forEach((id) => {
-      el(id).addEventListener("change", () => {
-        saveConfig();
-        updateFsStatus("Saved");
-      });
-    });
-
-    el("clearBtn").addEventListener("click", () => {
-      el("log").textContent = "";
-      alertCount = 0;
-      setCircle("cmSignal", 0, "--%", "var(--accent)");
-      setCircle("cmSpeed", 0, "-- ms", "var(--ok)");
-      setCircle("cmRelay", 0, "0 B", "#a78bfa");
-      setCircle("cmAlert", 0, "0", "var(--err)");
-    });
-
-    setInterval(renderClientCount, 5000);
-    setInterval(() => updateFsStatus(), 15000);
-    loadConfig();
+    drawChart();
   </script>
 </body>
 </html>
