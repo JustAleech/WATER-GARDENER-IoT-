@@ -15,265 +15,56 @@
       --accent: #38bdf8;
       --ok: #34d399;
       --err: #fb7185;
-      --warn: #fbbf24;
     }
-
     * { box-sizing: border-box; }
-
     body {
-      margin: 0;
-      min-height: 100vh;
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      overflow-x: hidden;
-      display: flex;
-      justify-content: center;
+      margin: 0; min-height: 100vh; font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text); display: flex; justify-content: center;
       padding: 2rem 1rem 4rem;
     }
-
-    .aurora {
-      position: fixed;
-      inset: -20%;
-      z-index: -1;
-      filter: blur(90px);
-      opacity: 0.45;
-      pointer-events: none;
-    }
-    .blob {
-      position: absolute;
-      border-radius: 50%;
-      animation: drift 18s ease-in-out infinite alternate;
-    }
-    .blob-1 { width: 42vw; height: 42vw; background: radial-gradient(circle, #0284c7, transparent 70%); top: 5%; left: 5%; }
-    .blob-2 { width: 38vw; height: 38vw; background: radial-gradient(circle, #6366f1, transparent 70%); bottom: 5%; right: 5%; animation-duration: 24s; animation-direction: alternate-reverse; }
-    .blob-3 { width: 28vw; height: 28vw; background: radial-gradient(circle, #10b981, transparent 70%); top: 45%; left: 40%; opacity: 0.35; animation-duration: 21s; }
-
-    @keyframes drift {
-      0%   { transform: translate(0, 0) scale(1); }
-      100% { transform: translate(6vw, 4vh) scale(1.12); }
-    }
-
-    .container {
-      width: 100%;
-      max-width: 960px;
-      display: flex;
-      flex-direction: column;
-      gap: 1.25rem;
-      animation: fadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(18px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-
+    .container { width: 100%; max-width: 980px; display: flex; flex-direction: column; gap: 1rem; }
     .glass {
-      background: var(--card);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 1.25rem 1.4rem;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
-      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease;
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 1.1rem 1.25rem; backdrop-filter: blur(16px);
     }
-    .glass:hover { border-color: rgba(56, 189, 248, 0.28); }
-
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 1rem;
+    header, .cmd-bar, .row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: space-between; }
+    .controls { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto auto; gap: 0.6rem; }
+    .cfg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.65rem; }
+    .wifi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; font-size: 0.85rem; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.9rem; }
+    @media (max-width: 760px) { .controls { grid-template-columns: 1fr 1fr; } .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    input, select {
+      width: 100%; padding: 0.58rem 0.75rem; border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(2, 6, 23, 0.65); color: var(--text); font-size: 0.86rem;
     }
-    .brand h1 {
-      margin: 0;
-      font-size: 1.45rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      background: linear-gradient(90deg, #f8fafc, #7dd3fc);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .brand p { margin: 0.2rem 0 0; font-size: 0.85rem; color: var(--muted); }
-
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.55rem;
-      padding: 0.45rem 0.9rem;
-      border-radius: 999px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      border: 1px solid var(--border);
-      background: rgba(15, 23, 42, 0.7);
-      transition: all 0.35s ease;
-    }
-    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--err); position: relative; }
-    .status-pill.online { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); }
-    .status-pill.online .dot { background: var(--ok); }
-    .status-pill.online .dot::after {
-      content: "";
-      position: absolute;
-      inset: -4px;
-      border-radius: 50%;
-      border: 2px solid var(--ok);
-      animation: pulse 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
-    }
-    .status-pill.offline { color: var(--err); border-color: rgba(251, 113, 133, 0.3); }
-
-    @keyframes pulse {
-      0%   { transform: scale(0.8); opacity: 0.9; }
-      100% { transform: scale(2.1); opacity: 0; }
-    }
-
-    .controls {
-      display: grid;
-      grid-template-columns: 1.2fr 1fr 1fr auto auto;
-      gap: 0.65rem;
-    }
-    .cmd-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.6rem;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .cmd-group { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-
-    @media (max-width: 780px) {
-      .controls { grid-template-columns: 1fr 1fr; }
-      .controls button { width: 100%; }
-    }
-
-    input {
-      width: 100%;
-      padding: 0.65rem 0.85rem;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: rgba(2, 6, 23, 0.55);
-      color: var(--text);
-      font-size: 0.88rem;
-      outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    input:focus {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
-    }
-
+    label { display: block; font-size: 0.72rem; color: var(--muted); margin-bottom: 0.25rem; text-transform: uppercase; }
     button {
-      padding: 0.65rem 1.15rem;
-      border-radius: 10px;
-      border: none;
-      font-weight: 600;
-      font-size: 0.86rem;
-      cursor: pointer;
-      color: #fff;
-      background: linear-gradient(135deg, #0284c7, #6366f1);
-      box-shadow: 0 8px 20px rgba(56, 189, 248, 0.22);
-      transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s, filter 0.2s;
-      white-space: nowrap;
+      padding: 0.58rem 1rem; border-radius: 10px; border: none; font-weight: 600; font-size: 0.84rem;
+      cursor: pointer; color: #fff; background: linear-gradient(135deg, #0284c7, #6366f1);
     }
-    button:hover { transform: translateY(-2px); filter: brightness(1.08); }
-    button:active { transform: scale(0.96); }
-    button.secondary {
-      background: rgba(30, 41, 59, 0.85);
-      border: 1px solid var(--border);
-      box-shadow: none;
-    }
-    button.secondary:hover { background: rgba(51, 65, 85, 0.9); }
-
-    .wifi-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
-      gap: 0.65rem;
-      font-size: 0.85rem;
-    }
-
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 1rem;
-    }
-    @media (max-width: 700px) {
-      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
-    }
-    .kpi { padding: 1.1rem 1.2rem; }
-    .kpi:hover { transform: translateY(-3px); }
-    .kpi-label { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
-    .kpi-value { margin-top: 0.45rem; font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-    .kpi-sub { margin-top: 0.2rem; font-size: 0.78rem; color: var(--muted); }
-
-    @keyframes packetFlash {
-      0%   { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45); }
-      100% { box-shadow: 0 0 0 14px rgba(56, 189, 248, 0); }
-    }
-    .flash { animation: packetFlash 0.65s ease-out; }
-
-    .chart-header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.85rem; }
-    .chart-title { font-size: 0.95rem; font-weight: 600; }
-    .chart-wrap { position: relative; width: 100%; height: 260px; }
-    canvas { width: 100%; height: 100%; display: block; border-radius: 12px; }
-
-    .tooltip {
-      position: absolute;
-      pointer-events: none;
-      background: rgba(2, 6, 23, 0.92);
-      border: 1px solid rgba(56, 189, 248, 0.4);
-      padding: 0.45rem 0.65rem;
-      border-radius: 8px;
-      font-size: 0.78rem;
-      color: #f8fafc;
-      transform: translate(-50%, -120%);
-      opacity: 0;
-      transition: opacity 0.15s ease;
-      white-space: nowrap;
-      backdrop-filter: blur(8px);
-    }
-
-    .log-list { display: flex; flex-direction: column; gap: 0.45rem; max-height: 185px; overflow-y: auto; padding-right: 0.25rem; }
+    button.secondary { background: rgba(30, 41, 59, 0.9); border: 1px solid var(--border); }
+    .kpi-value { font-size: 1.5rem; font-weight: 700; margin-top: 0.3rem; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 0.78rem; color: var(--muted); margin-top: 0.15rem; }
+    .tag { padding: 0.18rem 0.55rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600; }
+    .tag-ok { background: rgba(52, 211, 153, 0.18); color: var(--ok); }
+    .tag-err { background: rgba(251, 113, 133, 0.18); color: var(--err); }
+    .log-list { display: flex; flex-direction: column; gap: 0.45rem; max-height: 180px; overflow-y: auto; }
     .log-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 0.55rem 0.85rem;
-      border-radius: 10px;
-      background: rgba(2, 6, 23, 0.42);
-      border: 1px solid rgba(148, 163, 184, 0.08);
-      font-size: 0.82rem;
-      font-variant-numeric: tabular-nums;
-      animation: slideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+      display: flex; justify-content: space-between; align-items: center; padding: 0.55rem 0.8rem;
+      border-radius: 10px; background: rgba(2, 6, 23, 0.45); border: 1px solid rgba(148, 163, 184, 0.09); font-size: 0.82rem;
     }
-    @keyframes slideIn {
-      from { opacity: 0; transform: translateX(-12px); }
-      to   { opacity: 1; transform: translateX(0); }
-    }
-    .tag { padding: 0.15rem 0.5rem; border-radius: 6px; font-size: 0.72rem; font-weight: 600; }
-    .tag-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
-    .tag-err { background: rgba(251, 113, 133, 0.16); color: var(--err); }
+    .chart-wrap { width: 100%; height: 220px; }
+    canvas { width: 100%; height: 100%; display: block; }
   </style>
 </head>
 <body>
-  <div class="aurora">
-    <div class="blob blob-1"></div>
-    <div class="blob blob-2"></div>
-    <div class="blob blob-3"></div>
-  </div>
-
   <main class="container">
     <header class="glass">
-      <div class="brand">
-        <h1>ESP8266 NetProbe</h1>
-        <p>Low-TPS ICMP latency, NAPT extender status, AP clients &amp; controls via EMQX Serverless</p>
+      <div>
+        <h1 style="margin:0;font-size:1.35rem;">ESP8266 NetProbe</h1>
+        <div class="kpi-sub">Ping size/bytes, DNS override, hotspot clients &amp; relay controls</div>
       </div>
-      <div id="statusBadge" class="status-pill offline">
-        <span class="dot"></span>
-        <span id="statusText">offline</span>
-      </div>
+      <span id="statusBadge" class="tag tag-err">offline</span>
     </header>
 
     <section class="glass controls">
@@ -284,144 +75,159 @@
       <button id="pingBtn" class="secondary">PING NOW</button>
     </section>
 
-    <section class="glass cmd-bar">
-      <div class="cmd-group">
-        <button class="secondary" onclick="sendCmd('RELAY:ON')">Relay ON</button>
-        <button class="secondary" onclick="sendCmd('RELAY:OFF')">Relay OFF</button>
-        <span class="tag tag-err" id="relayBadge">RELAY: OFF</span>
+    <section class="glass">
+      <div class="cfg-grid">
+        <div>
+          <label>Ping Target</label>
+          <input id="targetInput" value="1.1.1.1" />
+        </div>
+        <div>
+          <label>Interval (s)</label>
+          <input id="intervalInput" type="number" min="5" max="3600" value="15" />
+        </div>
+        <div>
+          <label>Ping Count</label>
+          <input id="countInput" type="number" min="1" max="10" value="2" />
+        </div>
+        <div>
+          <label>Download / Payload Bytes</label>
+          <input id="bytesInput" type="number" min="1" max="1400" value="32" />
+        </div>
+        <div>
+          <label>ESP8266 DNS</label>
+          <select id="dnsSelect">
+            <option value="AUTO">AUTO (DHCP)</option>
+            <option value="1.1.1.1">1.1.1.1 (Cloudflare)</option>
+            <option value="8.8.8.8">8.8.8.8 (Google)</option>
+            <option value="9.9.9.9">9.9.9.9 (Quad9)</option>
+            <option value="CUSTOM">Custom IPv4...</option>
+          </select>
+        </div>
+        <div id="customDnsWrap" style="display:none;">
+          <label>Custom DNS IP</label>
+          <input id="customDnsInput" placeholder="e.g. 208.67.222.222" />
+        </div>
       </div>
-      <div class="cmd-group">
-        <input id="intervalInput" type="number" min="5" max="3600" value="15" style="width:92px;padding:.45rem .6rem;" />
-        <button class="secondary" onclick="sendCmd('INTERVAL:' + (Number(el('intervalInput').value) || 15))">Set Interval (s)</button>
+      <div class="cmd-bar" style="margin-top:0.75rem;">
+        <div class="row">
+          <button class="secondary" onclick="applyPingConfig()">Apply Ping Settings</button>
+          <button class="secondary" onclick="applyDnsConfig()">Apply DNS</button>
+        </div>
+        <div class="row">
+          <button class="secondary" onclick="sendCmd('RELAY:ON')">Relay ON</button>
+          <button class="secondary" onclick="sendCmd('RELAY:OFF')">Relay OFF</button>
+          <span id="relayBadge" class="tag tag-err">RELAY: OFF</span>
+        </div>
       </div>
     </section>
 
-    <section class="glass" id="wifiCard">
-      <div class="chart-header" style="margin-bottom:0.5rem;">
-        <div class="chart-title">Connected Wi-Fi</div>
-        <div class="cmd-group">
-          <span class="tag tag-err" id="naptBadge">NAPT: OFF</span>
-          <span class="tag tag-ok" id="wifiCh">CH --</span>
+    <section class="glass">
+      <div class="row" style="margin-bottom:0.5rem;">
+        <strong>Connected Wi-Fi &amp; DNS</strong>
+        <div class="row">
+          <span id="naptBadge" class="tag tag-err">NAPT: OFF</span>
+          <span id="wifiCh" class="tag tag-ok">CH --</span>
         </div>
       </div>
       <div class="wifi-grid">
         <div><span style="color:var(--muted)">SSID:</span> <strong id="wifiSsid">--</strong></div>
-        <div><span style="color:var(--muted)">Local IP:</span> <strong id="wifiIp">--</strong></div>
+        <div><span style="color:var(--muted)">IP:</span> <strong id="wifiIp">--</strong></div>
         <div><span style="color:var(--muted)">Gateway:</span> <strong id="wifiGw">--</strong></div>
-        <div><span style="color:var(--muted)">MAC:</span> <strong id="wifiMac">--</strong></div>
+        <div><span style="color:var(--muted)">DNS:</span> <strong id="wifiDns">--</strong></div>
+        <div><span style="color:var(--muted)">DNS Mode:</span> <strong id="wifiDnsMode">AUTO</strong></div>
+        <div><span style="color:var(--muted)">Heap:</span> <strong id="wifiHeap">--</strong></div>
       </div>
     </section>
 
     <section class="kpi-grid">
-      <div class="glass kpi" id="cardRtt">
-        <div class="kpi-label">Latest Latency</div>
+      <div class="glass">
+        <div style="font-size:0.75rem;color:var(--muted);">LATEST LATENCY</div>
         <div class="kpi-value" id="valRtt">-- ms</div>
         <div class="kpi-sub" id="valTarget">Target: --</div>
       </div>
-      <div class="glass kpi">
-        <div class="kpi-label">Success Rate</div>
-        <div class="kpi-value" id="valRate">--%</div>
-        <div class="kpi-sub" id="valSamples">0 samples</div>
+      <div class="glass">
+        <div style="font-size:0.75rem;color:var(--muted);">PING WIRE BYTES</div>
+        <div class="kpi-value" id="valBytes">-- B</div>
+        <div class="kpi-sub" id="valTotalBytes">Total est: 0 B</div>
       </div>
-      <div class="glass kpi">
-        <div class="kpi-label">Wi-Fi Signal</div>
+      <div class="glass">
+        <div style="font-size:0.75rem;color:var(--muted);">WI-FI SIGNAL</div>
         <div class="kpi-value" id="valRssi">-- dBm</div>
-        <div class="kpi-sub" id="valSignalLabel">No data</div>
+        <div class="kpi-sub" id="valCount">Count: --</div>
       </div>
-      <div class="glass kpi">
-        <div class="kpi-label">Node Uptime</div>
+      <div class="glass">
+        <div style="font-size:0.75rem;color:var(--muted);">NODE UPTIME</div>
         <div class="kpi-value" id="valUptime">--</div>
-        <div class="kpi-sub" id="valLoopAge">Loop: waiting</div>
+        <div class="kpi-sub" id="valLoopAge">Waiting...</div>
       </div>
     </section>
 
     <section class="glass">
-      <div class="chart-header">
-        <div class="chart-title">Latency Trend (Last 60 Probes)</div>
-        <div class="cmd-group">
-          <span class="tag tag-ok" id="fpsBadge">-- FPS</span>
-          <button id="clearBtn" class="secondary" style="padding: 0.35rem 0.7rem; font-size: 0.75rem;">Clear History</button>
-        </div>
+      <div class="row" style="margin-bottom:0.5rem;">
+        <strong>Latency Trend</strong>
+        <button id="clearBtn" class="secondary" style="padding:0.3rem 0.7rem;font-size:0.76rem;">Clear</button>
       </div>
-      <div class="chart-wrap">
-        <canvas id="chart"></canvas>
-        <div id="tooltip" class="tooltip"></div>
-      </div>
+      <div class="chart-wrap"><canvas id="chart"></canvas></div>
     </section>
 
-    <section class="glass" id="clientsCard">
-      <div class="chart-header" style="margin-bottom:0.5rem;">
-        <div class="chart-title">Connected Clients (ESP8266 AP Only)</div>
-        <span class="tag tag-ok" id="clientCount">0 clients</span>
+    <section class="glass">
+      <div class="row" style="margin-bottom:0.5rem;">
+        <strong>Hotspot Clients (ESP8266 AP)</strong>
+        <span id="clientCount" class="tag tag-ok">0 clients</span>
       </div>
-      <div id="clientList" class="log-list" style="max-height:130px;">
+      <div id="clientList" class="log-list">
         <div class="log-item" style="color:var(--muted);justify-content:center;">No AP clients reported</div>
       </div>
-      <p style="margin:0.65rem 0 0;font-size:0.78rem;color:var(--muted);">
-        Internet activity / URL history is intentionally not shown: ESP8266 cannot inspect HTTPS/DoH traffic or read other devices' browser histories.
-      </p>
     </section>
 
     <section class="glass">
-      <div class="chart-header" style="margin-bottom: 0.65rem;">
-        <div class="chart-title">Recent Probe Log</div>
-      </div>
+      <strong style="display:block;margin-bottom:0.5rem;">Recent Probe Log</strong>
       <div id="logList" class="log-list">
-        <div class="log-item" style="color: var(--muted); justify-content: center;">Waiting for live telemetry...</div>
+        <div class="log-item" style="color:var(--muted);justify-content:center;">Waiting for telemetry...</div>
       </div>
     </section>
   </main>
 
   <script>
     const BROKER_WSS = "wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt";
-    const STORAGE_KEY = "netprobe_fluid_v9";
     let client = null;
-    let history = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    let points = [];
-    let rafId = null;
-    let fpsSmoothed = 0;
-
-    let baseUptimeS = null;
-    let baseUptimeAtMs = 0;
-    let lastTelemetryAt = 0;
+    let history = [];
+    let baseUptimeS = null, baseUptimeAtMs = 0, lastTelemetryAt = 0;
 
     const el = (id) => document.getElementById(id);
     const canvas = el("chart");
     const ctx = canvas.getContext("2d");
-    const tooltip = el("tooltip");
 
-    const lerp = (a, b, t) => a + (b - a) * (1 - Math.exp(-t));
-
-    const animState = {
-      rtt: 0,
-      targetRtt: 0,
-      rate: 0,
-      targetRate: 0,
-      rssi: -65,
-      targetRssi: -65,
-      lastFrame: performance.now(),
-      pulsePhase: 0
+    el("dnsSelect").onchange = () => {
+      el("customDnsWrap").style.display = el("dnsSelect").value === "CUSTOM" ? "block" : "none";
     };
+
+    function sendCmd(cmd) {
+      const nodeId = el("nodeId").value.trim();
+      if (client && client.connected) client.publish(`netprobe/${nodeId}/cmd`, cmd);
+    }
+
+    function applyPingConfig() {
+      const target = el("targetInput").value.trim() || "1.1.1.1";
+      const interval = Math.max(5, Math.min(3600, Number(el("intervalInput").value) || 15));
+      const count = Math.max(1, Math.min(10, Number(el("countInput").value) || 2));
+      const bytes = Math.max(1, Math.min(1400, Number(el("bytesInput").value) || 32));
+      sendCmd(`PING_TARGET:${target}`);
+      sendCmd(`PING_COUNT:${count}`);
+      sendCmd(`PING_BYTES:${bytes}`);
+      sendCmd(`INTERVAL:${interval}`);
+    }
+
+    function applyDnsConfig() {
+      const sel = el("dnsSelect").value;
+      const dns = sel === "CUSTOM" ? el("customDnsInput").value.trim() : sel;
+      if (dns) sendCmd(`DNS:${dns}`);
+    }
 
     function formatUptime(sec) {
       if (sec == null) return "--";
-      const h = Math.floor(sec / 3600);
-      const m = Math.floor((sec % 3600) / 60);
-      const s = sec % 60;
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
       return h > 0 ? `${h}h ${m}m` : `${m}m ${s}s`;
-    }
-
-    function signalQuality(rssi) {
-      if (rssi >= -55) return "Excellent";
-      if (rssi >= -67) return "Good";
-      if (rssi >= -78) return "Fair";
-      return "Weak";
-    }
-
-    function renderNapt(enabled) {
-      const badge = el("naptBadge");
-      badge.textContent = enabled ? "NAPT: ON" : "NAPT: OFF";
-      badge.className = "tag " + (enabled ? "tag-ok" : "tag-err");
     }
 
     function renderWifi(w) {
@@ -429,275 +235,61 @@
       el("wifiSsid").textContent = w.ssid || "--";
       el("wifiIp").textContent = w.ip || "--";
       el("wifiGw").textContent = w.gw || "--";
-      el("wifiMac").textContent = w.mac || "--";
+      el("wifiDns").textContent = w.dns || "--";
+      el("wifiDnsMode").textContent = w.dns_mode || "AUTO";
       el("wifiCh").textContent = w.ch ? `CH ${w.ch}` : "CH --";
-      if (typeof w.napt === "boolean") renderNapt(w.napt);
-    }
-
-    function renderRelay(isOn) {
-      const badge = el("relayBadge");
-      badge.textContent = isOn ? "RELAY: ON" : "RELAY: OFF";
-      badge.className = "tag " + (isOn ? "tag-ok" : "tag-err");
+      if (typeof w.heap === "number") el("wifiHeap").textContent = `${Math.round(w.heap / 1024)} KB`;
+      if (typeof w.napt === "boolean") {
+        el("naptBadge").textContent = w.napt ? "NAPT: ON" : "NAPT: OFF";
+        el("naptBadge").className = "tag " + (w.napt ? "tag-ok" : "tag-err");
+      }
     }
 
     function renderClients(payload) {
-      const list = el("clientList");
       const clients = Array.isArray(payload.ap_clients) ? payload.ap_clients : [];
       el("clientCount").textContent = `${clients.length} ${clients.length === 1 ? "client" : "clients"}`;
-      if (typeof payload.napt === "boolean") renderNapt(payload.napt);
-
-      if (!clients.length) {
-        list.innerHTML = `<div class="log-item" style="color:var(--muted);justify-content:center;">No AP clients reported</div>`;
-        return;
-      }
-
-      list.innerHTML = clients.map(c => `
-        <div class="log-item">
-          <strong>${c.mac || "--"}</strong>
-          <span style="color:var(--muted);">${c.ip || "0.0.0.0"}</span>
-        </div>
-      `).join("");
+      el("clientList").innerHTML = clients.length
+        ? clients.map(c => `<div class="log-item"><strong>${c.mac}</strong><span style="color:var(--muted)">${c.ip || "0.0.0.0"}</span></div>`).join("")
+        : `<div class="log-item" style="color:var(--muted);justify-content:center;">No AP clients reported</div>`;
     }
 
-    function markTelemetry(uptimeS) {
-      lastTelemetryAt = Date.now();
-      if (typeof uptimeS === "number") {
-        baseUptimeS = uptimeS;
-        baseUptimeAtMs = lastTelemetryAt;
-        el("valUptime").textContent = formatUptime(uptimeS);
-      }
-      el("valLoopAge").textContent = "Last MQTT packet: 0s ago (local tick)";
-    }
-
-    function syncTargetsFromHistory() {
-      if (!history.length) {
-        animState.targetRtt = 0;
-        animState.targetRate = 0;
-        el("valRtt").textContent = "-- ms";
-        el("valRate").textContent = "--%";
-        el("valRssi").textContent = "-- dBm";
-        el("valTarget").textContent = "Target: --";
-        el("valSamples").textContent = "0 samples";
-        el("valSignalLabel").textContent = "No data";
-        el("valUptime").textContent = "--";
-        return;
-      }
-      const latest = history[history.length - 1];
-      const okCount = history.filter(h => h.ok).length;
-
-      animState.targetRtt = latest.ok ? latest.rtt_ms : 0;
-      animState.targetRate = (okCount / history.length) * 100;
-      animState.targetRssi = latest.rssi ?? -65;
-
-      el("valTarget").textContent = `Target: ${latest.target || "1.1.1.1"}`;
-      el("valSamples").textContent = `${history.length} samples`;
-      el("valSignalLabel").textContent = signalQuality(latest.rssi ?? -65);
-      if (typeof latest.uptime_s === "number") {
-        baseUptimeS = latest.uptime_s;
-        baseUptimeAtMs = Date.now();
-        el("valUptime").textContent = formatUptime(latest.uptime_s);
-      }
-    }
-
-    function renderLogs() {
-      const list = el("logList");
-      if (!history.length) {
-        list.innerHTML = `<div class="log-item" style="color: var(--muted); justify-content: center;">Waiting for live telemetry...</div>`;
-        return;
-      }
-      const recent = [...history].reverse().slice(0, 8);
-      list.innerHTML = recent.map(h => `
-        <div class="log-item">
-          <div>
-            <span class="tag ${h.ok ? 'tag-ok' : 'tag-err'}">${h.ok ? 'OK' : 'DROP'}</span>
-            <span style="margin-left: 0.5rem; color: var(--text);">${h.target}</span>
-          </div>
-          <div style="color: var(--muted);">
-            <strong style="color: ${h.ok ? '#f8fafc' : 'var(--err)'};">${h.ok ? h.rtt_ms + ' ms' : 'Timeout'}</strong>
-            · ${h.rssi} dBm · ${h.ts || ''}
-          </div>
-        </div>
-      `).join("");
-    }
-
-    function drawFluidChart() {
-      const dpr = window.devicePixelRatio || 1;
+    function drawChart() {
       const rect = canvas.getBoundingClientRect();
-      const targetW = Math.max(1, Math.round(rect.width * dpr));
-      const targetH = Math.max(1, Math.round(rect.height * dpr));
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const w = rect.width, h = rect.height;
-      const padL = 44, padR = 18, padT = 18, padB = 26;
-      ctx.clearRect(0, 0, w, h);
-
-      const maxRtt = Math.max(80, ...history.map(x => x.ok ? x.rtt_ms : 0)) * 1.15;
-
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.1)";
-      ctx.lineWidth = 1;
-      for (let i = 0; i <= 4; i++) {
-        const y = padT + ((h - padT - padB) * i) / 4;
-        ctx.beginPath();
-        ctx.moveTo(padL, y);
-        ctx.lineTo(w - padR, y);
-        ctx.stroke();
-
-        ctx.fillStyle = "rgba(148, 163, 184, 0.65)";
-        ctx.font = "11px system-ui, sans-serif";
-        ctx.fillText(Math.round(maxRtt - (maxRtt * i) / 4) + "ms", 4, y + 4);
-      }
-
-      if (!history.length) {
-        points = [];
-        return;
-      }
-
-      points = history.map((item, idx) => {
-        const x = history.length === 1
-          ? padL + (w - padL - padR) / 2
-          : padL + (idx / Math.max(1, history.length - 1)) * (w - padL - padR);
-        const val = item.ok ? item.rtt_ms : maxRtt;
-        const y = padT + (1 - val / maxRtt) * (h - padT - padB);
-        return { x, y, item };
-      });
-
-      const grad = ctx.createLinearGradient(0, padT, 0, h - padB);
-      grad.addColorStop(0, "rgba(56, 189, 248, 0.38)");
-      grad.addColorStop(1, "rgba(56, 189, 248, 0.0)");
-
-      ctx.beginPath();
-      ctx.moveTo(points[0].x, h - padB);
-      ctx.lineTo(points[0].x, points[0].y);
-      for (let i = 0; i < points.length - 1; i++) {
-        const xc = (points[i].x + points[i + 1].x) / 2;
-        const yc = (points[i].y + points[i + 1].y) / 2;
-        ctx.quadraticCurveTo(points[i].x, points[i].y, xc, yc);
-      }
-      const last = points[points.length - 1];
-      ctx.lineTo(last.x, last.y);
-      ctx.lineTo(last.x, h - padB);
-      ctx.closePath();
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      for (let i = 0; i < points.length - 1; i++) {
-        const xc = (points[i].x + points[i + 1].x) / 2;
-        const yc = (points[i].y + points[i + 1].y) / 2;
-        ctx.quadraticCurveTo(points[i].x, points[i].y, xc, yc);
-      }
-      ctx.lineTo(last.x, last.y);
+      canvas.width = Math.max(1, Math.round(rect.width));
+      canvas.height = Math.max(1, Math.round(rect.height));
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!history.length) return;
+      const maxVal = Math.max(50, ...history.map(x => x.ok ? x.rtt_ms : 0)) * 1.15;
       ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      history.forEach((item, i) => {
+        const x = history.length === 1 ? canvas.width / 2 : (i / (history.length - 1)) * (canvas.width - 20) + 10;
+        const y = canvas.height - 16 - ((item.ok ? item.rtt_ms : maxVal) / maxVal) * (canvas.height - 32);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
       ctx.stroke();
-
-      const pulseRadius = 5 + Math.sin(animState.pulsePhase) * 2.2;
-      ctx.beginPath();
-      ctx.arc(last.x, last.y, pulseRadius + 4, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(last.x, last.y, 4, 0, Math.PI * 2);
-      ctx.fillStyle = last.item.ok ? "#38bdf8" : "#fb7185";
-      ctx.fill();
-    }
-
-    function renderFluidFrame(now) {
-      if (document.hidden) {
-        rafId = null;
-        return;
-      }
-
-      const rawDeltaMs = Math.max(0.001, now - animState.lastFrame);
-      const dt = rawDeltaMs / 1000;
-      animState.lastFrame = now;
-      animState.pulsePhase += dt * 4.2;
-
-      const instFps = 1000 / rawDeltaMs;
-      fpsSmoothed = fpsSmoothed ? fpsSmoothed * 0.9 + instFps * 0.1 : instFps;
-      el("fpsBadge").textContent = `${Math.round(fpsSmoothed)} FPS`;
-
-      const k = Math.min(1, dt * 9);
-      animState.rtt = lerp(animState.rtt, animState.targetRtt, k);
-      animState.rate = lerp(animState.rate, animState.targetRate, k);
-      animState.rssi = lerp(animState.rssi, animState.targetRssi, k);
-
-      if (history.length) {
-        const latest = history[history.length - 1];
-        el("valRtt").textContent = latest.ok ? `${animState.rtt.toFixed(1)} ms` : "TIMEOUT";
-        el("valRtt").style.color = latest.ok ? "var(--accent)" : "var(--err)";
-        el("valRate").textContent = `${Math.round(animState.rate)}%`;
-        el("valRssi").textContent = `${Math.round(animState.rssi)} dBm`;
-      }
-
-      drawFluidChart();
-      rafId = requestAnimationFrame(renderFluidFrame);
     }
 
     setInterval(() => {
       if (!lastTelemetryAt) return;
-      const nowMs = Date.now();
-      const ageS = Math.floor((nowMs - lastTelemetryAt) / 1000);
+      const now = Date.now();
+      const ageS = Math.floor((now - lastTelemetryAt) / 1000);
       if (baseUptimeS !== null) {
-        const estUp = baseUptimeS + Math.floor((nowMs - baseUptimeAtMs) / 1000);
-        el("valUptime").textContent = formatUptime(estUp);
+        el("valUptime").textContent = formatUptime(baseUptimeS + Math.floor((now - baseUptimeAtMs) / 1000));
       }
-      el("valLoopAge").textContent = ageS > 45
-        ? `Telemetry: stale (${ageS}s ago)`
-        : `Last MQTT packet: ${ageS}s ago (local tick)`;
+      el("valLoopAge").textContent = `Last MQTT: ${ageS}s ago`;
     }, 1000);
-
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && !rafId) {
-        animState.lastFrame = performance.now();
-        rafId = requestAnimationFrame(renderFluidFrame);
-      }
-    });
-
-    canvas.addEventListener("mousemove", (e) => {
-      if (!points.length) return;
-      const rect = canvas.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      let nearest = points[0];
-      let minD = Math.abs(mx - nearest.x);
-      for (const p of points) {
-        const d = Math.abs(mx - p.x);
-        if (d < minD) { minD = d; nearest = p; }
-      }
-      tooltip.style.left = `${nearest.x}px`;
-      tooltip.style.top = `${nearest.y}px`;
-      tooltip.style.opacity = "1";
-      tooltip.innerHTML = nearest.item.ok
-        ? `<strong>${nearest.item.rtt_ms} ms</strong> · ${nearest.item.rssi} dBm<br><span style="color:#94a3b8">${nearest.item.ts || ''}</span>`
-        : `<strong style="color:#fb7185">PACKET DROP</strong><br><span style="color:#94a3b8">${nearest.item.ts || ''}</span>`;
-    });
-    canvas.addEventListener("mouseleave", () => tooltip.style.opacity = "0");
-
-    function sendCmd(cmd) {
-      const nodeId = el("nodeId").value.trim();
-      if (client && client.connected) {
-        client.publish(`netprobe/${nodeId}/cmd`, cmd);
-      }
-    }
 
     el("connectBtn").onclick = () => {
       const nodeId = el("nodeId").value.trim();
       if (client) client.end(true);
-      el("connectBtn").textContent = "Connecting...";
-
       client = mqtt.connect(BROKER_WSS, {
         clientId: "web-" + Math.random().toString(16).slice(2, 8),
         username: el("user").value || undefined,
         password: el("pass").value || undefined,
         clean: true
       });
-
       client.on("connect", () => {
         el("connectBtn").textContent = "Connected";
         client.subscribe([
@@ -708,68 +300,45 @@
           `netprobe/${nodeId}/relay`
         ]);
       });
-
-      client.on("error", () => {
-        el("connectBtn").textContent = "Retry Connect";
-      });
-
       client.on("message", (topic, buf) => {
         const text = buf.toString();
+        lastTelemetryAt = Date.now();
         if (topic.endsWith("/status")) {
-          const online = text === "online";
-          el("statusText").textContent = text;
-          el("statusBadge").className = "status-pill " + (online ? "online" : "offline");
+          const on = text === "online";
+          el("statusBadge").textContent = text;
+          el("statusBadge").className = "tag " + (on ? "tag-ok" : "tag-err");
         } else if (topic.endsWith("/relay")) {
-          renderRelay(text === "ON");
-          markTelemetry();
+          const on = text === "ON";
+          el("relayBadge").textContent = on ? "RELAY: ON" : "RELAY: OFF";
+          el("relayBadge").className = "tag " + (on ? "tag-ok" : "tag-err");
         } else if (topic.endsWith("/wifi")) {
           renderWifi(JSON.parse(text));
-          markTelemetry();
         } else if (topic.endsWith("/clients")) {
           renderClients(JSON.parse(text));
-          markTelemetry();
         } else if (topic.endsWith("/ping")) {
-          const data = JSON.parse(text);
-          data.ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-          history.push(data);
-          history = history.slice(-60);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
-
-          if (data.wifi) renderWifi(data.wifi);
-          if (typeof data.relay === "boolean") renderRelay(data.relay);
-          if (typeof data.napt === "boolean") renderNapt(data.napt);
-          if (typeof data.interval_s === "number") el("intervalInput").value = data.interval_s;
-
-          syncTargetsFromHistory();
-          markTelemetry(data.uptime_s);
-          renderLogs();
-
-          const card = el("cardRtt");
-          card.classList.remove("flash");
-          void card.offsetWidth;
-          card.classList.add("flash");
+          const d = JSON.parse(text);
+          d.ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+          history = [...history.slice(-59), d];
+          if (d.wifi) renderWifi(d.wifi);
+          if (typeof d.uptime_s === "number") { baseUptimeS = d.uptime_s; baseUptimeAtMs = Date.now(); }
+          el("valRtt").textContent = d.ok ? `${d.rtt_ms} ms` : "TIMEOUT";
+          el("valTarget").textContent = `Target: ${d.target}`;
+          el("valBytes").textContent = `${d.est_wire_bytes ?? 0} B`;
+          el("valTotalBytes").textContent = `Total est: ${d.total_wire_bytes ?? 0} B`;
+          el("valRssi").textContent = `${d.rssi} dBm`;
+          el("valCount").textContent = `Count: ${d.ping_count ?? 2} · ${d.ping_bytes ?? 32}B cfg`;
+          el("wifiDns").textContent = d.dns || "--";
+          el("wifiDnsMode").textContent = d.dns_mode || "AUTO";
+          el("logList").innerHTML = [...history].reverse().slice(0, 8).map(h =>
+            `<div class="log-item"><span><span class="tag ${h.ok ? 'tag-ok' : 'tag-err'}">${h.ok ? 'OK' : 'DROP'}</span> ${h.target}</span><span>${h.ok ? h.rtt_ms + ' ms' : 'Timeout'} · ${h.est_wire_bytes ?? 0} B · ${h.ts}</span></div>`
+          ).join("");
+          drawChart();
         }
       });
     };
 
     el("pingBtn").onclick = () => sendCmd("PING_NOW");
-
-    el("clearBtn").onclick = () => {
-      history = [];
-      localStorage.removeItem(STORAGE_KEY);
-      baseUptimeS = null;
-      lastTelemetryAt = 0;
-      el("valLoopAge").textContent = "Loop: waiting";
-      renderNapt(false);
-      syncTargetsFromHistory();
-      renderLogs();
-      drawFluidChart();
-    };
-
-    window.addEventListener("resize", drawFluidChart);
-    syncTargetsFromHistory();
-    renderLogs();
-    rafId = requestAnimationFrame(renderFluidFrame);
+    el("clearBtn").onclick = () => { history = []; drawChart(); };
   </script>
 </body>
 </html>
