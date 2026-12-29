@@ -3,79 +3,105 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>ESP8266 NetProbe — Live Telemetry</title>
+  <title>NetProbe Fleet — Shared Live Activity</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     :root {
       --bg: #050814;
-      --card: rgba(15, 23, 42, 0.58);
-      --border: rgba(148, 163, 184, 0.14);
+      --card: rgba(15, 23, 42, 0.62);
+      --border: rgba(148, 163, 184, 0.16);
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #38bdf8;
       --ok: #34d399;
       --err: #fb7185;
+      --warn: #fbbf24;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0; min-height: 100vh; font-family: system-ui, -apple-system, sans-serif;
       background: var(--bg); color: var(--text); display: flex; justify-content: center;
-      padding: 2rem 1rem 4rem;
+      padding: 1.5rem 1rem 4rem;
     }
-    .container { width: 100%; max-width: 980px; display: flex; flex-direction: column; gap: 1rem; }
+    .container { width: 100%; max-width: 1080px; display: flex; flex-direction: column; gap: 1rem; }
     .glass {
       background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-      padding: 1.1rem 1.25rem; backdrop-filter: blur(16px);
+      padding: 1.05rem 1.2rem; backdrop-filter: blur(16px);
     }
-    header, .cmd-bar, .row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: space-between; }
-    .controls { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto auto; gap: 0.6rem; }
-    .cfg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.65rem; }
-    .wifi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; font-size: 0.85rem; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.9rem; }
-    @media (max-width: 760px) { .controls { grid-template-columns: 1fr 1fr; } .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    header, .row, .cmd-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: space-between; }
+    .controls { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto auto auto; gap: 0.55rem; }
+    .fleet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.65rem; }
+    .node-tile {
+      border: 1px solid var(--border); border-radius: 12px; padding: 0.8rem 0.9rem;
+      background: rgba(2, 6, 23, 0.5); cursor: pointer; transition: border-color 0.2s, transform 0.15s;
+    }
+    .node-tile:hover { transform: translateY(-2px); border-color: rgba(56, 189, 248, 0.45); }
+    .node-tile.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35); }
+    .cfg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.6rem; }
+    .wifi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.55rem; font-size: 0.85rem; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.85rem; }
+    @media (max-width: 860px) { .controls { grid-template-columns: 1fr 1fr; } .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
     input, select {
-      width: 100%; padding: 0.58rem 0.75rem; border-radius: 10px; border: 1px solid var(--border);
-      background: rgba(2, 6, 23, 0.65); color: var(--text); font-size: 0.86rem;
+      width: 100%; padding: 0.56rem 0.72rem; border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(2, 6, 23, 0.65); color: var(--text); font-size: 0.85rem;
     }
-    label { display: block; font-size: 0.72rem; color: var(--muted); margin-bottom: 0.25rem; text-transform: uppercase; }
+    label { display: block; font-size: 0.7rem; color: var(--muted); margin-bottom: 0.22rem; text-transform: uppercase; }
     button {
-      padding: 0.58rem 1rem; border-radius: 10px; border: none; font-weight: 600; font-size: 0.84rem;
+      padding: 0.56rem 0.95rem; border-radius: 10px; border: none; font-weight: 600; font-size: 0.83rem;
       cursor: pointer; color: #fff; background: linear-gradient(135deg, #0284c7, #6366f1);
     }
     button.secondary { background: rgba(30, 41, 59, 0.9); border: 1px solid var(--border); }
-    .kpi-value { font-size: 1.5rem; font-weight: 700; margin-top: 0.3rem; font-variant-numeric: tabular-nums; }
-    .kpi-sub { font-size: 0.78rem; color: var(--muted); margin-top: 0.15rem; }
-    .tag { padding: 0.18rem 0.55rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .tag { padding: 0.18rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; }
     .tag-ok { background: rgba(52, 211, 153, 0.18); color: var(--ok); }
     .tag-err { background: rgba(251, 113, 133, 0.18); color: var(--err); }
-    .log-list { display: flex; flex-direction: column; gap: 0.45rem; max-height: 180px; overflow-y: auto; }
+    .tag-warn { background: rgba(251, 191, 36, 0.18); color: var(--warn); }
+    .kpi-value { font-size: 1.45rem; font-weight: 700; margin-top: 0.25rem; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 0.76rem; color: var(--muted); }
+    .log-list { display: flex; flex-direction: column; gap: 0.4rem; max-height: 210px; overflow-y: auto; }
     .log-item {
-      display: flex; justify-content: space-between; align-items: center; padding: 0.55rem 0.8rem;
-      border-radius: 10px; background: rgba(2, 6, 23, 0.45); border: 1px solid rgba(148, 163, 184, 0.09); font-size: 0.82rem;
+      display: flex; justify-content: space-between; align-items: center; gap: 0.6rem;
+      padding: 0.5rem 0.75rem; border-radius: 10px; background: rgba(2, 6, 23, 0.45);
+      border: 1px solid rgba(148, 163, 184, 0.09); font-size: 0.81rem;
     }
     .chart-wrap { width: 100%; height: 220px; }
     canvas { width: 100%; height: 100%; display: block; }
+    .operator-only.hidden { display: none; }
   </style>
 </head>
 <body>
   <main class="container">
     <header class="glass">
       <div>
-        <h1 style="margin:0;font-size:1.35rem;">ESP8266 NetProbe</h1>
-        <div class="kpi-sub">Ping size/bytes, DNS override, hotspot clients &amp; relay controls</div>
+        <h1 style="margin:0;font-size:1.35rem;">NetProbe Fleet Activity</h1>
+        <div class="kpi-sub">Multi-device live telemetry &amp; shareable viewer links via EMQX Serverless</div>
       </div>
-      <span id="statusBadge" class="tag tag-err">offline</span>
+      <div class="row">
+        <span id="roleBadge" class="tag tag-ok">OPERATOR</span>
+        <span id="statusBadge" class="tag tag-err">offline</span>
+      </div>
     </header>
 
     <section class="glass controls">
-      <input id="nodeId" value="esp8266-probe-01" placeholder="Node ID" />
-      <input id="user" placeholder="MQTT Username" />
+      <input id="nodeFilter" placeholder="Filter/Focus Node ID (blank = all)" />
+      <input id="user" placeholder="MQTT Username (read-only for guests)" />
       <input id="pass" type="password" placeholder="MQTT Password" />
-      <button id="connectBtn">Connect</button>
-      <button id="pingBtn" class="secondary">PING NOW</button>
+      <button id="connectBtn">Connect Fleet</button>
+      <button id="shareViewBtn" class="secondary">Copy Share Link</button>
+      <button id="pingBtn" class="secondary operator-only">PING NOW</button>
     </section>
 
     <section class="glass">
+      <div class="row" style="margin-bottom:0.55rem;">
+        <strong>Active Monitoring Devices</strong>
+        <span id="fleetCount" class="tag tag-ok">0 devices</span>
+      </div>
+      <div id="fleetGrid" class="fleet-grid">
+        <div class="node-tile" style="color:var(--muted);">Connect to discover devices publishing to <code>netprobe/+/*</code></div>
+      </div>
+    </section>
+
+    <section class="glass operator-only" id="controlsCard">
       <div class="cfg-grid">
         <div>
           <label>Ping Target</label>
@@ -90,16 +116,16 @@
           <input id="countInput" type="number" min="1" max="10" value="2" />
         </div>
         <div>
-          <label>Download / Payload Bytes</label>
+          <label>Payload Bytes</label>
           <input id="bytesInput" type="number" min="1" max="1400" value="32" />
         </div>
         <div>
           <label>ESP8266 DNS</label>
           <select id="dnsSelect">
             <option value="AUTO">AUTO (DHCP)</option>
-            <option value="1.1.1.1">1.1.1.1 (Cloudflare)</option>
-            <option value="8.8.8.8">8.8.8.8 (Google)</option>
-            <option value="9.9.9.9">9.9.9.9 (Quad9)</option>
+            <option value="1.1.1.1">1.1.1.1</option>
+            <option value="8.8.8.8">8.8.8.8</option>
+            <option value="9.9.9.9">9.9.9.9</option>
             <option value="CUSTOM">Custom IPv4...</option>
           </select>
         </div>
@@ -110,7 +136,7 @@
       </div>
       <div class="cmd-bar" style="margin-top:0.75rem;">
         <div class="row">
-          <button class="secondary" onclick="applyPingConfig()">Apply Ping Settings</button>
+          <button class="secondary" onclick="applyPingConfig()">Apply Ping</button>
           <button class="secondary" onclick="applyDnsConfig()">Apply DNS</button>
         </div>
         <div class="row">
@@ -123,7 +149,7 @@
 
     <section class="glass">
       <div class="row" style="margin-bottom:0.5rem;">
-        <strong>Connected Wi-Fi &amp; NAPT Diagnostics</strong>
+        <strong>Selected Node: <span id="selectedNodeLabel">--</span></strong>
         <div class="row">
           <span id="naptBadge" class="tag tag-err">NAPT: OFF</span>
           <span id="wifiCh" class="tag tag-ok">CH --</span>
@@ -133,79 +159,103 @@
         <div><span style="color:var(--muted)">SSID:</span> <strong id="wifiSsid">--</strong></div>
         <div><span style="color:var(--muted)">STA IP:</span> <strong id="wifiIp">--</strong></div>
         <div><span style="color:var(--muted)">AP IP:</span> <strong id="wifiApIp">--</strong></div>
-        <div><span style="color:var(--muted)">Gateway:</span> <strong id="wifiGw">--</strong></div>
         <div><span style="color:var(--muted)">DNS:</span> <strong id="wifiDns">--</strong></div>
-        <div><span style="color:var(--muted)">NAPT Codes:</span> <strong id="naptCodes">--</strong></div>
+        <div><span style="color:var(--muted)">NAPT:</span> <strong id="naptCodes">--</strong></div>
         <div><span style="color:var(--muted)">Heap:</span> <strong id="wifiHeap">--</strong></div>
       </div>
     </section>
 
     <section class="kpi-grid">
       <div class="glass">
-        <div style="font-size:0.75rem;color:var(--muted);">LATEST LATENCY</div>
+        <div class="kpi-sub">LATEST LATENCY</div>
         <div class="kpi-value" id="valRtt">-- ms</div>
         <div class="kpi-sub" id="valTarget">Target: --</div>
       </div>
       <div class="glass">
-        <div style="font-size:0.75rem;color:var(--muted);">PING WIRE BYTES</div>
+        <div class="kpi-sub">PING WIRE BYTES</div>
         <div class="kpi-value" id="valBytes">-- B</div>
         <div class="kpi-sub" id="valTotalBytes">Total est: 0 B</div>
       </div>
       <div class="glass">
-        <div style="font-size:0.75rem;color:var(--muted);">WI-FI SIGNAL</div>
+        <div class="kpi-sub">WI-FI SIGNAL</div>
         <div class="kpi-value" id="valRssi">-- dBm</div>
         <div class="kpi-sub" id="valCount">Count: --</div>
       </div>
       <div class="glass">
-        <div style="font-size:0.75rem;color:var(--muted);">NODE UPTIME</div>
-        <div class="kpi-value" id="valUptime">--</div>
-        <div class="kpi-sub" id="valLoopAge">Waiting...</div>
+        <div class="kpi-sub">HOTSPOT CLIENTS</div>
+        <div class="kpi-value" id="valClients">0</div>
+        <div class="kpi-sub" id="valAge">Waiting...</div>
       </div>
     </section>
 
     <section class="glass">
       <div class="row" style="margin-bottom:0.5rem;">
-        <strong>Latency Trend</strong>
-        <button id="clearBtn" class="secondary" style="padding:0.3rem 0.7rem;font-size:0.76rem;">Clear</button>
+        <strong>Latency Trend (Selected Node)</strong>
+        <button id="clearBtn" class="secondary" style="padding:0.3rem 0.7rem;font-size:0.76rem;">Clear Node</button>
       </div>
       <div class="chart-wrap"><canvas id="chart"></canvas></div>
     </section>
 
     <section class="glass">
       <div class="row" style="margin-bottom:0.5rem;">
-        <strong>Hotspot Clients (ESP8266 AP)</strong>
-        <span id="clientCount" class="tag tag-ok">0 clients</span>
+        <strong>Shared Fleet Activity Feed</strong>
+        <span id="shareToast" class="kpi-sub"></span>
       </div>
-      <div id="clientList" class="log-list">
-        <div class="log-item" style="color:var(--muted);justify-content:center;">No AP clients reported</div>
-      </div>
-    </section>
-
-    <section class="glass">
-      <strong style="display:block;margin-bottom:0.5rem;">Recent Probe Log</strong>
-      <div id="logList" class="log-list">
-        <div class="log-item" style="color:var(--muted);justify-content:center;">Waiting for telemetry...</div>
+      <div id="activityFeed" class="log-list">
+        <div class="log-item" style="color:var(--muted);justify-content:center;">No live events yet</div>
       </div>
     </section>
   </main>
 
   <script>
     const BROKER_WSS = "wss://z0710612.aka.ap-southeast-1.emqxsl.com:8084/mqtt";
+    const params = new URLSearchParams(location.search);
+    const viewOnly = params.get("view") === "1";
+    const allowedNodes = (params.get("nodes") || "").split(",").map(s => s.trim()).filter(Boolean);
+
     let client = null;
-    let history = [];
-    let baseUptimeS = null, baseUptimeAtMs = 0, lastTelemetryAt = 0;
+    let selectedNode = allowedNodes[0] || "esp8266-probe-01";
+    const fleet = new Map(); // nodeId -> { status, relay, wifi, clients, lastPing, history, lastSeen }
+    const feed = [];
 
     const el = (id) => document.getElementById(id);
     const canvas = el("chart");
     const ctx = canvas.getContext("2d");
 
+    if (viewOnly) {
+      el("roleBadge").textContent = "VIEWER (READ-ONLY)";
+      el("roleBadge").className = "tag tag-warn";
+      document.querySelectorAll(".operator-only").forEach(n => n.classList.add("hidden"));
+    }
+    if (allowedNodes.length === 1) el("nodeFilter").value = allowedNodes[0];
+
     el("dnsSelect").onchange = () => {
       el("customDnsWrap").style.display = el("dnsSelect").value === "CUSTOM" ? "block" : "none";
     };
 
+    function ensureNode(nodeId) {
+      if (!fleet.has(nodeId)) {
+        fleet.set(nodeId, { status: "unknown", relay: "OFF", wifi: null, clients: [], lastPing: null, history: [], lastSeen: 0 });
+      }
+      return fleet.get(nodeId);
+    }
+
+    function pushFeed(nodeId, summary, ok = true) {
+      const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      feed.unshift({ ts, nodeId, summary, ok });
+      if (feed.length > 40) feed.pop();
+      el("activityFeed").innerHTML = feed.map(e =>
+        `<div class="log-item"><span><span class="tag ${e.ok ? 'tag-ok' : 'tag-err'}">${e.nodeId}</span> ${e.summary}</span><span class="kpi-sub">${e.ts}</span></div>`
+      ).join("");
+    }
+
     function sendCmd(cmd) {
-      const nodeId = el("nodeId").value.trim();
-      if (client && client.connected) client.publish(`netprobe/${nodeId}/cmd`, cmd);
+      if (viewOnly) return;
+      const targetNode = el("nodeFilter").value.trim() || selectedNode;
+      if (client && client.connected && targetNode) {
+        client.publish(`netprobe/${targetNode}/cmd`, cmd);
+        pushFeed(targetNode, `Sent ${cmd}`, true);
+      }
     }
 
     function applyPingConfig() {
@@ -225,36 +275,67 @@
       if (dns) sendCmd(`DNS:${dns}`);
     }
 
-    function formatUptime(sec) {
-      if (sec == null) return "--";
-      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
-      return h > 0 ? `${h}h ${m}m` : `${m}m ${s}s`;
+    function renderFleetGrid() {
+      const filter = el("nodeFilter").value.trim().toLowerCase();
+      const entries = [...fleet.entries()].filter(([id]) => {
+        if (allowedNodes.length && !allowedNodes.includes(id)) return false;
+        if (filter && !id.toLowerCase().includes(filter)) return false;
+        return true;
+      });
+      el("fleetCount").textContent = `${entries.length} ${entries.length === 1 ? "device" : "devices"}`;
+      if (!entries.length) {
+        el("fleetGrid").innerHTML = `<div class="node-tile" style="color:var(--muted);">Waiting for matching devices...</div>`;
+        return;
+      }
+      el("fleetGrid").innerHTML = entries.map(([id, d]) => {
+        const online = d.status === "online";
+        const rtt = d.lastPing ? (d.lastPing.ok ? `${d.lastPing.rtt_ms} ms` : "DROP") : "--";
+        const age = d.lastSeen ? `${Math.max(0, Math.round((Date.now() - d.lastSeen) / 1000))}s ago` : "--";
+        return `
+          <div class="node-tile ${id === selectedNode ? 'active' : ''}" onclick="selectNode('${id}')">
+            <div class="row"><strong>${id}</strong><span class="tag ${online ? 'tag-ok' : 'tag-err'}">${d.status}</span></div>
+            <div class="kpi-sub" style="margin-top:0.35rem;">RTT: <strong>${rtt}</strong> · Clients: <strong>${d.clients.length}</strong></div>
+            <div class="kpi-sub">Relay: ${d.relay} · Seen ${age}</div>
+          </div>`;
+      }).join("");
     }
 
-    function renderWifi(w) {
-      if (!w) return;
+    function selectNode(id) {
+      selectedNode = id;
+      renderFleetGrid();
+      renderSelectedDetails();
+      drawChart();
+    }
+
+    function renderSelectedDetails() {
+      el("selectedNodeLabel").textContent = selectedNode;
+      const d = fleet.get(selectedNode);
+      if (!d) return;
+      const w = d.wifi || {};
       el("wifiSsid").textContent = w.ssid || "--";
       el("wifiIp").textContent = w.ip || "--";
-      el("wifiApIp").textContent = w.ap_ip || "192.168.4.1";
-      el("wifiGw").textContent = w.gw || "--";
+      el("wifiApIp").textContent = w.ap_ip || "--";
       el("wifiDns").textContent = w.dns ? `${w.dns} (${w.dns_mode || "AUTO"})` : "--";
       el("wifiCh").textContent = w.ch ? `CH ${w.ch}` : "CH --";
-      if (typeof w.heap === "number") el("wifiHeap").textContent = `${Math.round(w.heap / 1024)} KB`;
-      if (typeof w.napt_init === "number" && typeof w.napt_en === "number") {
-        el("naptCodes").textContent = `init=${w.napt_init} en=${w.napt_en}`;
-      }
-      if (typeof w.napt === "boolean") {
-        el("naptBadge").textContent = w.napt ? "NAPT: ON" : "NAPT: OFF";
-        el("naptBadge").className = "tag " + (w.napt ? "tag-ok" : "tag-err");
-      }
-    }
+      el("wifiHeap").textContent = typeof w.heap === "number" ? `${Math.round(w.heap / 1024)} KB` : "--";
+      el("naptCodes").textContent = (typeof w.napt_init === "number") ? `init=${w.napt_init} en=${w.napt_en}` : "--";
+      const naptOn = Boolean(w.napt || d.lastPing?.napt);
+      el("naptBadge").textContent = naptOn ? "NAPT: ON" : "NAPT: OFF";
+      el("naptBadge").className = "tag " + (naptOn ? "tag-ok" : "tag-err");
 
-    function renderClients(payload) {
-      const clients = Array.isArray(payload.ap_clients) ? payload.ap_clients : [];
-      el("clientCount").textContent = `${clients.length} ${clients.length === 1 ? "client" : "clients"}`;
-      el("clientList").innerHTML = clients.length
-        ? clients.map(c => `<div class="log-item"><strong>${c.mac}</strong><span style="color:var(--muted)">${c.ip || "0.0.0.0"}</span></div>`).join("")
-        : `<div class="log-item" style="color:var(--muted);justify-content:center;">No AP clients reported</div>`;
+      const relayOn = d.relay === "ON";
+      el("relayBadge").textContent = `RELAY: ${d.relay}`;
+      el("relayBadge").className = "tag " + (relayOn ? "tag-ok" : "tag-err");
+
+      const p = d.lastPing;
+      el("valRtt").textContent = p ? (p.ok ? `${p.rtt_ms} ms` : "TIMEOUT") : "-- ms";
+      el("valTarget").textContent = `Target: ${p?.target || "--"}`;
+      el("valBytes").textContent = `${p?.est_wire_bytes ?? 0} B`;
+      el("valTotalBytes").textContent = `Total est: ${p?.total_wire_bytes ?? 0} B`;
+      el("valRssi").textContent = p ? `${p.rssi} dBm` : "-- dBm";
+      el("valCount").textContent = `Count: ${p?.ping_count ?? "--"} · ${p?.ping_bytes ?? "--"}B`;
+      el("valClients").textContent = String(d.clients.length);
+      el("valAge").textContent = d.lastSeen ? `Seen ${Math.round((Date.now() - d.lastSeen) / 1000)}s ago` : "Waiting...";
     }
 
     function drawChart() {
@@ -262,88 +343,99 @@
       canvas.width = Math.max(1, Math.round(rect.width));
       canvas.height = Math.max(1, Math.round(rect.height));
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (!history.length) return;
-      const maxVal = Math.max(50, ...history.map(x => x.ok ? x.rtt_ms : 0)) * 1.15;
+      const hist = fleet.get(selectedNode)?.history || [];
+      if (!hist.length) return;
+      const maxVal = Math.max(50, ...hist.map(x => x.ok ? x.rtt_ms : 0)) * 1.15;
       ctx.strokeStyle = "#38bdf8";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      history.forEach((item, i) => {
-        const x = history.length === 1 ? canvas.width / 2 : (i / (history.length - 1)) * (canvas.width - 20) + 10;
+      hist.forEach((item, i) => {
+        const x = hist.length === 1 ? canvas.width / 2 : (i / (hist.length - 1)) * (canvas.width - 20) + 10;
         const y = canvas.height - 16 - ((item.ok ? item.rtt_ms : maxVal) / maxVal) * (canvas.height - 32);
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       });
       ctx.stroke();
     }
 
-    setInterval(() => {
-      if (!lastTelemetryAt) return;
-      const now = Date.now();
-      const ageS = Math.floor((now - lastTelemetryAt) / 1000);
-      if (baseUptimeS !== null) {
-        el("valUptime").textContent = formatUptime(baseUptimeS + Math.floor((now - baseUptimeAtMs) / 1000));
+    el("shareViewBtn").onclick = async () => {
+      const url = new URL(location.href);
+      url.searchParams.set("view", "1");
+      const activeIds = allowedNodes.length ? allowedNodes : [selectedNode];
+      url.searchParams.set("nodes", activeIds.join(","));
+      try {
+        await navigator.clipboard.writeText(url.toString());
+        el("shareToast").textContent = "Read-only link copied!";
+      } catch {
+        el("shareToast").textContent = url.toString();
       }
-      el("valLoopAge").textContent = `Last MQTT: ${ageS}s ago`;
-    }, 1000);
+    };
 
     el("connectBtn").onclick = () => {
-      const nodeId = el("nodeId").value.trim();
       if (client) client.end(true);
       client = mqtt.connect(BROKER_WSS, {
-        clientId: "web-" + Math.random().toString(16).slice(2, 8),
+        clientId: "fleet-" + Math.random().toString(16).slice(2, 8),
         username: el("user").value || undefined,
         password: el("pass").value || undefined,
         clean: true
       });
       client.on("connect", () => {
-        el("connectBtn").textContent = "Connected";
-        client.subscribe([
-          `netprobe/${nodeId}/status`,
-          `netprobe/${nodeId}/ping`,
-          `netprobe/${nodeId}/wifi`,
-          `netprobe/${nodeId}/clients`,
-          `netprobe/${nodeId}/relay`
-        ]);
+        el("statusBadge").textContent = "online";
+        el("statusBadge").className = "tag tag-ok";
+        client.subscribe("netprobe/+/status");
+        client.subscribe("netprobe/+/ping");
+        client.subscribe("netprobe/+/wifi");
+        client.subscribe("netprobe/+/clients");
+        client.subscribe("netprobe/+/relay");
+      });
+      client.on("close", () => {
+        el("statusBadge").textContent = "offline";
+        el("statusBadge").className = "tag tag-err";
       });
       client.on("message", (topic, buf) => {
+        const parts = topic.split("/");
+        if (parts.length < 3) return;
+        const nodeId = parts[1];
+        const channel = parts[2];
         const text = buf.toString();
-        lastTelemetryAt = Date.now();
-        if (topic.endsWith("/status")) {
-          const on = text === "online";
-          el("statusBadge").textContent = text;
-          el("statusBadge").className = "tag " + (on ? "tag-ok" : "tag-err");
-        } else if (topic.endsWith("/relay")) {
-          const on = text === "ON";
-          el("relayBadge").textContent = on ? "RELAY: ON" : "RELAY: OFF";
-          el("relayBadge").className = "tag " + (on ? "tag-ok" : "tag-err");
-        } else if (topic.endsWith("/wifi")) {
-          renderWifi(JSON.parse(text));
-        } else if (topic.endsWith("/clients")) {
-          renderClients(JSON.parse(text));
-        } else if (topic.endsWith("/ping")) {
-          const d = JSON.parse(text);
-          d.ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-          history = [...history.slice(-59), d];
-          if (d.wifi) renderWifi(d.wifi);
-          if (typeof d.napt_init === "number" && typeof d.napt_en === "number") {
-            el("naptCodes").textContent = `init=${d.napt_init} en=${d.napt_en}`;
-          }
-          if (typeof d.uptime_s === "number") { baseUptimeS = d.uptime_s; baseUptimeAtMs = Date.now(); }
-          el("valRtt").textContent = d.ok ? `${d.rtt_ms} ms` : "TIMEOUT";
-          el("valTarget").textContent = `Target: ${d.target}`;
-          el("valBytes").textContent = `${d.est_wire_bytes ?? 0} B`;
-          el("valTotalBytes").textContent = `Total est: ${d.total_wire_bytes ?? 0} B`;
-          el("valRssi").textContent = `${d.rssi} dBm`;
-          el("valCount").textContent = `Count: ${d.ping_count ?? 2} · ${d.ping_bytes ?? 32}B cfg`;
-          el("logList").innerHTML = [...history].reverse().slice(0, 8).map(h =>
-            `<div class="log-item"><span><span class="tag ${h.ok ? 'tag-ok' : 'tag-err'}">${h.ok ? 'OK' : 'DROP'}</span> ${h.target}</span><span>${h.ok ? h.rtt_ms + ' ms' : 'Timeout'} · ${h.est_wire_bytes ?? 0} B · ${h.ts}</span></div>`
-          ).join("");
+        const node = ensureNode(nodeId);
+        node.lastSeen = Date.now();
+
+        if (channel === "status") {
+          node.status = text;
+          pushFeed(nodeId, `status → ${text}`, text === "online");
+        } else if (channel === "relay") {
+          node.relay = text;
+          pushFeed(nodeId, `relay → ${text}`, true);
+        } else if (channel === "wifi") {
+          node.wifi = JSON.parse(text);
+        } else if (channel === "clients") {
+          const parsed = JSON.parse(text);
+          node.clients = Array.isArray(parsed.ap_clients) ? parsed.ap_clients : [];
+        } else if (channel === "ping") {
+          const data = JSON.parse(text);
+          node.lastPing = data;
+          if (data.wifi) node.wifi = data.wifi;
+          if (typeof data.relay === "boolean") node.relay = data.relay ? "ON" : "OFF";
+          node.history = [...node.history.slice(-59), data];
+          pushFeed(nodeId, data.ok ? `ping ${data.target}: ${data.rtt_ms} ms` : `ping ${data.target}: TIMEOUT`, data.ok);
+        }
+
+        if (!fleet.has(selectedNode)) selectedNode = nodeId;
+        renderFleetGrid();
+        if (nodeId === selectedNode) {
+          renderSelectedDetails();
           drawChart();
         }
       });
     };
 
     el("pingBtn").onclick = () => sendCmd("PING_NOW");
-    el("clearBtn").onclick = () => { history = []; drawChart(); };
+    el("clearBtn").onclick = () => {
+      const node = fleet.get(selectedNode);
+      if (node) { node.history = []; drawChart(); }
+    };
+    el("nodeFilter").oninput = renderFleetGrid;
+    setInterval(renderFleetGrid, 5000);
   </script>
 </body>
 </html>
