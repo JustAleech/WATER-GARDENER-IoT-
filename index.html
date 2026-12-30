@@ -58,6 +58,7 @@
       cursor: pointer; color: #fff; background: linear-gradient(135deg, #0284c7, #6366f1);
     }
     button.secondary { background: rgba(30, 41, 59, 0.9); border: 1px solid var(--border); }
+    button.danger { background: rgba(159, 18, 57, 0.32); border: 1px solid rgba(251, 113, 133, 0.45); color: #fda4af; }
     .tag { padding: 0.18rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; }
     .tag-ok { background: rgba(52, 211, 153, 0.18); color: var(--ok); }
     .tag-err { background: rgba(251, 113, 133, 0.18); color: var(--err); }
@@ -219,6 +220,7 @@
         <div class="row">
           <button class="secondary" type="button" onclick="sendDeviceCommand('RELAY:ON')">Relay ON</button>
           <button class="secondary" type="button" onclick="sendDeviceCommand('RELAY:OFF')">Relay OFF</button>
+          <button class="danger" type="button" onclick="restartSelectedNode()">Restart Node</button>
           <span id="relayBadge" class="tag tag-err">RELAY: OFF</span>
         </div>
       </div>
@@ -629,6 +631,14 @@
       } else {
         el("lastForwardText").textContent = "Forwarder NOT READY — command not sent";
       }
+    }
+
+    function restartSelectedNode() {
+      if (forceViewOnly) return;
+      const deviceId = el("nodeFilter").value.trim() || selectedNode;
+      const ok = window.confirm(`Restart ${deviceId}? The node will briefly go offline and reconnect.`);
+      if (!ok) return;
+      sendDeviceCommand("RESTART");
     }
 
     function applyPingConfig() {
