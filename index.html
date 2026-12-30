@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>NetProbe Fleet — Daily Report & Direct MQTT Control</title>
+  <title>NetProbe Fleet — Daily Report &amp; MQTT Command Forwarder</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -92,11 +92,11 @@
       <div>
         <h1 style="margin:0;font-size:1.35rem;">Network Status Report — <span id="reportDateTitle">--</span></h1>
         <div class="kpi-sub">
-          Firebase: <strong id="userEmail">signed out</strong> · Command mode: <strong id="cmdModeLabel">connect MQTT or sign in</strong>
+          Firebase: <strong id="userEmail">signed out</strong> · Forwarder: <strong id="cmdModeLabel">checking...</strong>
         </div>
       </div>
       <div class="row">
-        <span id="roleBadge" class="tag tag-warn">VIEWER</span>
+        <span id="forwarderBadge" class="tag tag-err">FWD: NOT READY</span>
         <span id="dbBadge" class="tag tag-warn">DB: off</span>
         <span id="mqttBadge" class="tag tag-err">MQTT: off</span>
         <button id="openLoginBtn" class="secondary" type="button">Firebase Login</button>
@@ -109,7 +109,7 @@
     <!-- Collapsible Firebase Auth & Local Config Drawer -->
     <section id="authCard" class="glass hidden">
       <div class="row" style="margin-bottom:0.55rem;">
-        <strong>Firebase Account &amp; History Setup (keeps API key out of Git)</strong>
+        <strong>Firebase Account &amp; History Setup (API key stays out of Git)</strong>
         <button id="closeLoginBtn" class="secondary" type="button">Hide</button>
       </div>
       <div class="controls" style="grid-template-columns: 1fr 1fr auto;">
@@ -156,8 +156,11 @@
         <input id="mqttPassInput" type="password" placeholder="MQTT Password (runtime only)" autocomplete="off" />
         <button id="mqttToggleBtn" type="button">Connect MQTT WSS</button>
       </div>
-      <div class="kpi-sub" id="cmdStatusText" style="margin-top:0.45rem;">
-        Connect MQTT WSS for instant direct commands (DNS, ping, relay) or sign in to Firebase for 24/7 bridge history.
+      <div class="row" style="margin-top:0.55rem;">
+        <span class="kpi-sub" id="cmdStatusText">
+          MQTT Command Forwarder is <strong>NOT READY</strong> — connect MQTT WSS for direct ESP8266 commands.
+        </span>
+        <span class="kpi-sub" id="lastForwardText">Last forward: --</span>
       </div>
     </section>
 
@@ -175,7 +178,6 @@
       </div>
     </section>
 
-    <!-- Device Controls (visible when MQTT is connected OR signed in to Firebase without ?view=1) -->
     <section class="glass operator-only hidden" id="controlsCard">
       <div class="cfg-grid">
         <div>
@@ -299,6 +301,7 @@
 
   <script>
     const STORAGE_FB_KEY = "netprobe_firebase_config_v1";
+    const STORAGE_PREFS_KEY = "netprobe_ui_prefs_v1";
     const params = new URLSearchParams(location.search);
     const forceViewOnly = params.get("view") === "1";
     const allowedNodes = (params.get("nodes") || "").split(",").map(s => s.trim()).filter(Boolean);
@@ -330,34 +333,69 @@
     let mqttClient = null, logsQuery = null, devicesRef = null;
     let selectedNode = allowedNodes[0] || "esp8266-probe-01";
     let localSeq = 0;
+    let lastForwardError = false;
 
     const fleet = new Map();
     const logMap = new Map();
 
+    function loadSafePrefs() {
+      try {
+        const p = JSON.parse(localStorage.getItem(STORAGE_PREFS_KEY) || "null");
+        if (!p || typeof p !== "object") return;
+        if (p.mqttUrl) el("mqttUrlInput").value = p.mqttUrl;
+        if (p.nodeFilter && allowedNodes.length !== 1) el("nodeFilter").value = p.nodeFilter;
+        if (p.dateScope) el("dateScope").value = p.dateScope;
+        if (p.logLimit) el("logLimitSelect").value = String(p.logLimit);
+        if (p.selectedNode && !allowedNodes.length) selectedNode = p.selectedNode;
+      } catch {}
+    }
+    function saveSafePrefs() {
+      try {
+        localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify({
+          mqttUrl: el("mqttUrlInput").value.trim(),
+          nodeFilter: el("nodeFilter").value.trim(),
+          dateScope: el("dateScope").value,
+          logLimit: Number(el("logLimitSelect").value) || 2000,
+          selectedNode
+        }));
+      } catch {}
+    }
+
+    loadSafePrefs();
     el("reportDate").value = params.get("date") || toLocalDateKey(Date.now());
     if (allowedNodes.length === 1) el("nodeFilter").value = allowedNodes[0];
     el("dnsSelect").onchange = () => { el("customDnsWrap").style.display = el("dnsSelect").value === "CUSTOM" ? "block" : "none"; };
 
-    function updateControlVisibility() {
-      const mqttConnected = Boolean(mqttClient && mqttClient.connected);
-      const canOperate = !forceViewOnly && (mqttConnected || Boolean(currentUser));
+    function updateForwarderStatus() {
+      const mqttReady = Boolean(mqttClient && mqttClient.connected);
+      const bridgeReady = Boolean(currentUser && rootRef);
+      const canOperate = !forceViewOnly && (mqttReady || bridgeReady);
+
       document.querySelectorAll(".operator-only").forEach(n => n.classList.toggle("hidden", !canOperate));
+
       if (forceViewOnly) {
-        el("roleBadge").textContent = "VIEWER (READ-ONLY)";
-        el("roleBadge").className = "tag tag-warn";
-        el("cmdModeLabel").textContent = "read-only link";
-      } else if (mqttConnected) {
-        el("roleBadge").textContent = "OPERATOR (DIRECT MQTT)";
-        el("roleBadge").className = "tag tag-ok";
-        el("cmdModeLabel").textContent = "Direct MQTT WSS";
-      } else if (currentUser) {
-        el("roleBadge").textContent = "OPERATOR (BRIDGE QUEUE)";
-        el("roleBadge").className = "tag tag-ok";
-        el("cmdModeLabel").textContent = "Firebase Queue -> bridge.js";
+        el("forwarderBadge").textContent = "FWD: READ-ONLY";
+        el("forwarderBadge").className = "tag tag-warn";
+        el("cmdModeLabel").textContent = "viewer link";
+        el("cmdStatusText").innerHTML = "Read-only mode (<code>?view=1</code>) — MQTT command forwarding is disabled.";
+        return;
+      }
+
+      if (mqttReady) {
+        el("forwarderBadge").textContent = lastForwardError ? "FWD: WARN" : "FWD: READY";
+        el("forwarderBadge").className = "tag " + (lastForwardError ? "tag-warn" : "tag-ok");
+        el("cmdModeLabel").textContent = "MQTT command forwarder ready";
+        el("cmdStatusText").innerHTML = "MQTT command forwarder is <strong>READY</strong> — commands publish directly to <code>&lt;protocol&gt;/&lt;deviceId&gt;/cmd</code>.";
+      } else if (bridgeReady) {
+        el("forwarderBadge").textContent = "FWD: BRIDGE";
+        el("forwarderBadge").className = "tag tag-warn";
+        el("cmdModeLabel").textContent = "Firebase queue (needs bridge.js forwarder)";
+        el("cmdStatusText").innerHTML = "Direct MQTT is off — commands queue to <code>water_gardener/commands</code> (requires reverse forwarder in <code>bridge.js</code>).";
       } else {
-        el("roleBadge").textContent = "VIEWER";
-        el("roleBadge").className = "tag tag-warn";
+        el("forwarderBadge").textContent = "FWD: NOT READY";
+        el("forwarderBadge").className = "tag tag-err";
         el("cmdModeLabel").textContent = "connect MQTT or sign in";
+        el("cmdStatusText").innerHTML = "MQTT command forwarder is <strong>NOT READY</strong> — connect MQTT WSS for direct ESP8266 commands.";
       }
     }
 
@@ -388,14 +426,14 @@
           el("dbBadge").className = "tag tag-warn";
           el("openLoginBtn").classList.remove("hidden");
           el("logoutBtn").classList.add("hidden");
-          updateControlVisibility();
+          updateForwarderStatus();
           return;
         }
         el("userEmail").textContent = user.email || user.uid;
         el("authCard").classList.add("hidden");
         el("openLoginBtn").classList.add("hidden");
         el("logoutBtn").classList.remove("hidden");
-        updateControlVisibility();
+        updateForwarderStatus();
         subscribeDbListeners();
       });
       return true;
@@ -538,7 +576,7 @@
       el("fleetGrid").querySelectorAll(".node-tile[data-node-id]").forEach(t => { t.onclick = () => selectNode(t.dataset.nodeId); });
     }
 
-    function selectNode(id) { selectedNode = id; renderFleetGrid(); renderSelectedDetails(); renderReport(); }
+    function selectNode(id) { selectedNode = id; saveSafePrefs(); renderFleetGrid(); renderSelectedDetails(); renderReport(); }
 
     function renderSelectedDetails() {
       el("selectedNodeLabel").textContent = selectedNode;
@@ -568,27 +606,28 @@
       const node = fleet.get(selectedNode);
       const protocol = node?.protocol === "iot" ? "iot" : "netprobe";
       const topic = `${protocol}/${deviceId}/cmd`;
+      const nowLabel = new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit", second:"2-digit" });
 
-      // Prefer direct MQTT WSS so DNS/ping/relay apply immediately even if bridge.js is one-way
       if (mqttClient && mqttClient.connected) {
         mqttClient.publish(topic, command, { qos: 1 }, (err) => {
-          el("cmdStatusText").textContent = err
-            ? `MQTT publish failed: ${err.message}`
-            : `Sent directly via MQTT -> ${topic}: ${command}`;
+          lastForwardError = Boolean(err);
+          updateForwarderStatus();
+          el("lastForwardText").textContent = err
+            ? `Last forward FAILED (${topic}): ${err.message}`
+            : `Last forward OK -> ${topic}: ${command} (${nowLabel})`;
         });
         return;
       }
 
-      // Fallback: queue in Firebase RTDB for bridge.js
       if (currentUser && rootRef) {
         await rootRef.child("commands").push({
           protocol, deviceId, command, state: "queued",
           requestedBy: currentUser.email || currentUser.uid,
           queuedAt: firebase.database.ServerValue.TIMESTAMP
         });
-        el("cmdStatusText").textContent = `Queued in Firebase (${topic}): ${command}`;
+        el("lastForwardText").textContent = `Queued to Firebase (${topic}): ${command} (${nowLabel})`;
       } else {
-        el("cmdStatusText").textContent = "Connect MQTT WSS or sign in to Firebase to send commands.";
+        el("lastForwardText").textContent = "Forwarder NOT READY — command not sent";
       }
     }
 
@@ -605,16 +644,18 @@
 
     function disconnectMqtt() {
       if (mqttClient) { mqttClient.end(true); mqttClient = null; }
+      lastForwardError = false;
       el("mqttBadge").textContent = "MQTT: off";
       el("mqttBadge").className = "tag tag-err";
       el("mqttToggleBtn").textContent = "Connect MQTT WSS";
-      updateControlVisibility();
+      updateForwarderStatus();
     }
 
     function toggleMqtt() {
-      if (mqttClient) { disconnectMqtt(); el("cmdStatusText").textContent = "MQTT disconnected."; return; }
+      if (mqttClient) { disconnectMqtt(); el("lastForwardText").textContent = "Last forward: MQTT disconnected"; return; }
       const url = el("mqttUrlInput").value.trim();
       if (!url) return;
+      saveSafePrefs();
       el("mqttBadge").textContent = "MQTT: connecting";
       el("mqttBadge").className = "tag tag-warn";
       el("mqttToggleBtn").textContent = "Disconnect MQTT";
@@ -628,22 +669,30 @@
       });
 
       mqttClient.on("connect", () => {
+        lastForwardError = false;
         el("mqttBadge").textContent = "MQTT: live";
         el("mqttBadge").className = "tag tag-ok";
-        el("cmdStatusText").textContent = "Direct MQTT connected (subscribed to netprobe/+/+ and iot/+/+).";
         mqttClient.subscribe("netprobe/+/+");
         mqttClient.subscribe("iot/+/+");
-        updateControlVisibility();
+        updateForwarderStatus();
       });
-      mqttClient.on("reconnect", () => { el("mqttBadge").textContent = "MQTT: retry"; el("mqttBadge").className = "tag tag-warn"; });
+      mqttClient.on("reconnect", () => {
+        el("mqttBadge").textContent = "MQTT: retry";
+        el("mqttBadge").className = "tag tag-warn";
+        updateForwarderStatus();
+      });
       mqttClient.on("error", (err) => {
-        el("mqttBadge").textContent = "MQTT: error"; el("mqttBadge").className = "tag tag-err";
-        el("cmdStatusText").textContent = `MQTT error: ${err?.message || "check WSS port 8084 & credentials"}`;
+        lastForwardError = true;
+        el("mqttBadge").textContent = "MQTT: error";
+        el("mqttBadge").className = "tag tag-err";
+        el("lastForwardText").textContent = `MQTT error: ${err?.message || "check WSS 8084 & ACL"}`;
+        updateForwarderStatus();
       });
       mqttClient.on("close", () => {
         if (!mqttClient) return;
-        el("mqttBadge").textContent = "MQTT: off"; el("mqttBadge").className = "tag tag-err";
-        updateControlVisibility();
+        el("mqttBadge").textContent = "MQTT: off";
+        el("mqttBadge").className = "tag tag-err";
+        updateForwarderStatus();
       });
       mqttClient.on("message", (topic, buf) => {
         const parts = topic.split("/");
@@ -723,8 +772,8 @@
     el("logoutBtn").onclick = () => auth?.signOut();
     el("mqttToggleBtn").onclick = toggleMqtt;
     el("pingBtn").onclick = () => sendDeviceCommand("PING_NOW");
-    el("todayBtn").onclick = () => { el("dateScope").value = "day"; el("reportDate").value = toLocalDateKey(Date.now()); renderReport(); };
-    el("yesterdayBtn").onclick = () => { el("dateScope").value = "day"; el("reportDate").value = toLocalDateKey(Date.now() - 86400000); renderReport(); };
+    el("todayBtn").onclick = () => { el("dateScope").value = "day"; el("reportDate").value = toLocalDateKey(Date.now()); saveSafePrefs(); renderReport(); };
+    el("yesterdayBtn").onclick = () => { el("dateScope").value = "day"; el("reportDate").value = toLocalDateKey(Date.now() - 86400000); saveSafePrefs(); renderReport(); };
     el("printBtn").onclick = () => window.print();
     el("csvBtn").onclick = () => {
       const rows = [["date","time","node","channel","ok","rtt_ms","est_speed_kbps","est_wire_bytes"]];
@@ -738,10 +787,11 @@
       a.download = `netprobe-report-${el("reportDate").value || "all"}.csv`;
       a.click();
     };
-    el("logLimitSelect").onchange = () => { if (currentUser) subscribeDbListeners(); };
-    el("nodeFilter").oninput = () => { renderFleetGrid(); renderReport(); };
+    el("logLimitSelect").onchange = () => { saveSafePrefs(); if (currentUser) subscribeDbListeners(); };
+    el("nodeFilter").oninput = () => { saveSafePrefs(); renderFleetGrid(); renderReport(); };
+    el("mqttUrlInput").onchange = saveSafePrefs;
     el("reportDate").onchange = renderReport;
-    el("dateScope").onchange = renderReport;
+    el("dateScope").onchange = () => { saveSafePrefs(); renderReport(); };
     el("logSearch").oninput = renderReport;
     el("shareViewBtn").onclick = async () => {
       const url = new URL(location.href);
@@ -753,7 +803,7 @@
     };
 
     initFirebaseIfConfigured();
-    updateControlVisibility();
+    updateForwarderStatus();
     setInterval(renderFleetGrid, 5000);
   </script>
 </body>
